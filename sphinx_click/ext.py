@@ -4,7 +4,7 @@ import inspect
 import re
 import traceback
 import warnings
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
 from types import ModuleType
 from typing import Any, ClassVar, Literal, cast
 
@@ -376,9 +376,7 @@ def _format_command(
 
     # description
 
-    for line in _format_description(ctx):
-        yield line
-
+    yield from _format_description(ctx)
     yield f'.. program:: {ctx.command_path}'
 
     # usage
@@ -432,19 +430,24 @@ def _format_command(
     if nested in (NESTED_FULL, NESTED_NONE):
         return
 
-    subcommands = _filter_commands(ctx, commands)
+    yield from _format_subcommand_summary(ctx, commands)
+
+
+def _format_subcommand_summary(
+    ctx: click.Context, commands: list[str] | None = None
+) -> Generator[str, None, None]:
+    subcommands = [
+        (name, command)
+        for name, command in _filter_commands(ctx, commands)
+        if not command.hidden
+    ]
 
     if subcommands:
         yield '.. rubric:: Commands'
         yield ''
 
     for name, command in subcommands:
-        # Don't show hidden subcommands
-        if command.hidden:
-            continue
-
-        for line in _format_subcommand(name, command):
-            yield line
+        yield from _format_subcommand(name, command)
         yield ''
 
 
@@ -470,6 +473,7 @@ class ClickDirective(rst.Directive):
         'maxdepth': directives.nonnegative_int,
         'commands': directives.unchanged,
         'show-nested': directives.flag,
+        'hide-header': directives.flag,
     }
 
     def _load_module(self, module_path: str) -> click.Command | click.Group:
@@ -518,7 +522,8 @@ class ClickDirective(rst.Directive):
         *,
         maxdepth: int = 0,
         current_depth: int = 0,
-    ) -> list[nodes.section]:
+        hide_header: bool = False,
+    ) -> list[nodes.Element]:
         """Generate the relevant Sphinx nodes.
 
         Format a `click.Group` or `click.Command`.
@@ -531,6 +536,7 @@ class ClickDirective(rst.Directive):
             empty
         :param semantic_group: Display command as title and description for
             `click.CommandCollection`.
+        :param hide_header: Hide the root title and summary.
         :param maxdepth: Maximum subcommand depth, or zero for unlimited.
         :param current_depth: Command depth relative to the directive's root.
             Presentation-only command collection sources do not increase it.
@@ -544,19 +550,30 @@ class ClickDirective(rst.Directive):
 
         # Title
 
-        section = nodes.section(
-            '',
-            nodes.title(text=name),
-            ids=[nodes.make_id(ctx.command_path)],
-            names=[nodes.fully_normalize_name(ctx.command_path)],
-        )
+        section: nodes.Element
+        if hide_header:
+            section = nodes.container()
+        else:
+            section = nodes.section(
+                '',
+                nodes.title(text=name),
+                ids=[nodes.make_id(ctx.command_path)],
+                names=[nodes.fully_normalize_name(ctx.command_path)],
+            )
 
         # Summary
         source_name = ctx.command_path
         result = statemachine.StringList()
 
         ctx.meta["sphinx-click-env"] = self.env
-        if semantic_group:
+        lines: Iterable[str]
+        if hide_header:
+            lines = ()
+            if nested not in (NESTED_FULL, NESTED_NONE):
+                result.append(f'.. program:: {ctx.command_path}', source_name)
+                result.append('', source_name)
+                lines = _format_subcommand_summary(ctx, commands)
+        elif semantic_group:
             lines = _format_description(ctx)
         else:
             lines = _format_command(ctx, nested, commands)
@@ -597,9 +614,17 @@ class ClickDirective(rst.Directive):
                         )
                     )
 
+        if hide_header:
+            if nested == NESTED_FULL:
+                return [
+                    node for node in section.children if isinstance(node, nodes.section)
+                ]
+            if not section.children:
+                return []
+
         return [section]
 
-    def run(self) -> Sequence[nodes.section]:
+    def run(self) -> Sequence[nodes.Element]:
         self.env = self.state.document.settings.env
 
         command = self._load_module(self.arguments[0])
@@ -636,6 +661,7 @@ class ClickDirective(rst.Directive):
             nested,
             commands,
             maxdepth=self.options.get('maxdepth', 0),
+            hide_header='hide-header' in self.options,
         )
 
 

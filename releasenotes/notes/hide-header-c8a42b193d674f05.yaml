@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Add ``:hide-header:`` to embed subcommands without the referenced command's
+    own documentation or section heading. The default short nesting renders
+    only command summaries; full nesting renders child command sections.
+    Child documentation, command paths and depth limits are unchanged.

@@ -6,6 +6,8 @@ import pytest
 from docutils import nodes
 from sphinx import addnodes as sphinx_nodes
 
+from sphinx_click import ext
+
 
 @pytest.fixture(params=['click', 'asyncclick'])
 def command_module(request, monkeypatch):
@@ -363,3 +365,120 @@ def test_invalid_maxdepth(build, value):
     assert 'maxdepth' in warning
     assert 'invalid option value' in warning
     assert [node.astext() for node in content.findall(nodes.title)] == ['Depth example']
+
+
+@pytest.mark.parametrize('command', ['cli', 'collection', 'nested_collection'])
+@pytest.mark.parametrize('nested', [None, 'short', 'full', 'none'])
+def test_hide_header(build, command_module, command, nested):
+    """Hide root documentation without changing the nested command rendering."""
+    root = getattr(command_module, command)
+    root.help = 'Omitted root description.'
+    root.epilog = 'Omitted root epilog.'
+    backend = ext._get_click_module(root)
+    root.params.append(
+        backend.Option(['--root-option'], envvar='ROOT_ENV', help='Root option.')
+    )
+    options = '   :hide-header:\n'
+    if nested is not None:
+        options += f'   :nested: {nested}\n'
+    app, content = build(command, options)
+    assert not app._warning.getvalue()
+    text = content.astext()
+    assert 'Omitted root description.' not in text
+    assert 'Omitted root epilog.' not in text
+    assert 'root-option' not in text
+    assert 'ROOT_ENV' not in text
+    section = content[0]
+    assert isinstance(section, nodes.section)
+    assert isinstance(section[0], nodes.title)
+    assert section[0].astext() == 'Depth example'
+
+    titles = [node.astext() for node in section.findall(nodes.title)]
+    assert 'tool' not in titles
+    assert 'Hidden documentation.' not in text
+    if nested == 'full':
+        expected = ['Depth example']
+        if command == 'nested_collection':
+            expected.append('bundle')
+        if command != 'cli':
+            expected.append('source')
+        expected.extend(['manage', 'create', 'users', 'list', 'status'])
+        assert titles == expected
+        assert isinstance(section[1], nodes.section)
+        assert isinstance(section[1][0], nodes.title)
+        assert section[1][0].astext() == expected[1]
+        assert '--name' in text
+        if command == 'cli':
+            assert 'tool manage create [OPTIONS]' in text
+    elif nested == 'none':
+        assert text == 'Depth example'
+    else:
+        assert titles == ['Depth example']
+        commands = section[1]
+        assert isinstance(commands, nodes.container)
+        assert isinstance(commands[0], nodes.rubric)
+        assert commands[0].astext() == 'Commands'
+        assert isinstance(commands[1], sphinx_nodes.index)
+        assert isinstance(commands[2], sphinx_nodes.desc)
+        assert commands[2].astext() == 'manage\n\nAdministration documentation.'
+        assert isinstance(commands[3], sphinx_nodes.index)
+        assert isinstance(commands[4], sphinx_nodes.desc)
+        assert commands[4].astext() == 'status\n\nStatus documentation.'
+        assert not list(content.findall(nodes.literal_block))
+    # Short summaries are block elements, not children of a paragraph.
+    for paragraph in content.findall(nodes.paragraph):
+        assert not any(
+            isinstance(child, (sphinx_nodes.desc, nodes.rubric, nodes.literal_block))
+            for child in paragraph.children
+        )
+
+
+@pytest.mark.parametrize('depth', [1, 2])
+def test_hide_header_maxdepth(build, depth):
+    app, content = build(
+        options=f'   :hide-header:\n   :nested: full\n   :maxdepth: {depth}\n'
+    )
+    assert not app._warning.getvalue()
+    expected = ['Depth example', 'manage']
+    if depth == 2:
+        expected.extend(['create', 'users'])
+    expected.append('status')
+    assert [node.astext() for node in content.findall(nodes.title)] == expected
+
+
+@pytest.mark.parametrize('nested', ['short', 'full'])
+def test_hide_header_filter(build, nested):
+    app, content = build(
+        options=f'   :hide-header:\n   :nested: {nested}\n   :commands: manage\n'
+    )
+    assert not app._warning.getvalue()
+    assert 'Administration documentation.' in content.astext()
+    assert 'Status documentation.' not in content.astext()
+    if nested == 'full':
+        assert 'Create documentation.' in content.astext()
+
+
+@pytest.mark.parametrize('nested', [None, 'short', 'full', 'none'])
+def test_hide_header_leaf(build, command_module, nested):
+    command_module.leaf = command_module.admin.commands['create']
+    options = '   :hide-header:\n'
+    if nested is not None:
+        options += f'   :nested: {nested}\n'
+    app, content = build('leaf', options)
+    assert not app._warning.getvalue()
+    assert content.astext() == 'Depth example'
+
+
+def test_hide_header_only_hidden_children(build, command_module):
+    for child in command_module.cli.commands.values():
+        child.hidden = True
+    app, content = build(options='   :hide-header:\n')
+    assert not app._warning.getvalue()
+    assert content.astext() == 'Depth example'
+
+
+def test_hide_header_hidden_root(build, command_module):
+    command_module.cli.hidden = True
+    app, content = build(options='   :hide-header:\n   :nested: full\n')
+    assert not app._warning.getvalue()
+    assert content.astext() == 'Depth example'
