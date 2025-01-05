@@ -45,19 +45,25 @@ Once enabled, *sphinx-click* enables automatic documentation for
      ``short``
        List sub-commands with short documentation.
 
+     ``complete``
+       List sub-commands with short documentation, followed by their full
+       documentation. Include this overview for each expanded command group.
+
      ``none``
        Do not list sub-commands.
 
      Defaults to ``short`` unless ``show-nested`` (deprecated) is set.
 
    ``:maxdepth:``
-     Limit subcommand nesting when using ``:nested: full``. The command referenced
+     Limit subcommand nesting when using ``:nested: full`` or
+     ``:nested: complete``. The command referenced
      by the directive is at depth zero. ``1`` includes its immediate subcommands,
      ``2`` includes their subcommands, and so on. Defaults to ``0`` (unlimited).
      The value must be a non-negative integer.
 
      Commands at the limit retain their full documentation, but their subcommands
-     are neither documented nor listed in summary form. Presentation-only source
+     are neither documented nor listed in summary form, including with
+     ``:nested: complete``. Presentation-only source
      headings for command collections do not count towards the limit. This option
      has no effect with ``:nested: short`` or ``:nested: none``.
 

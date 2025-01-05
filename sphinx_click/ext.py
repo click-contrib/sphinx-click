@@ -26,10 +26,11 @@ from sphinx.util import nodes as sphinx_nodes
 
 LOG = logging.getLogger(__name__)
 
+NESTED_COMPLETE = 'complete'
 NESTED_FULL = 'full'
 NESTED_SHORT = 'short'
 NESTED_NONE = 'none'
-NestedT = Literal['full', 'short', 'none'] | None
+NestedT = Literal['complete', 'full', 'short', 'none'] | None
 
 ANSI_ESC_SEQ_RE = re.compile(r'\x1B\[\d+(;\d+){0,2}m', flags=re.MULTILINE)
 
@@ -452,7 +453,7 @@ def _format_subcommand_summary(
 
 
 def nested(argument: str | None) -> NestedT:
-    values = (NESTED_FULL, NESTED_SHORT, NESTED_NONE, None)
+    values = (NESTED_COMPLETE, NESTED_FULL, NESTED_SHORT, NESTED_NONE, None)
 
     if argument not in values:
         raise ValueError(
@@ -576,7 +577,12 @@ class ClickDirective(rst.Directive):
         elif semantic_group:
             lines = _format_description(ctx)
         else:
-            lines = _format_command(ctx, nested, commands)
+            # At the depth limit, omit summaries of commands that will not be
+            # expanded, just as with ':nested: full'.
+            command_nested = nested
+            if nested == NESTED_COMPLETE and maxdepth and current_depth >= maxdepth:
+                command_nested = cast(NestedT, NESTED_FULL)
+            lines = _format_command(ctx, command_nested, commands)
 
         for line in lines:
             LOG.debug(line)
@@ -586,7 +592,9 @@ class ClickDirective(rst.Directive):
 
         # Subcommands
 
-        if nested == NESTED_FULL and (maxdepth == 0 or current_depth < maxdepth):
+        if nested in (NESTED_FULL, NESTED_COMPLETE) and (
+            maxdepth == 0 or current_depth < maxdepth
+        ):
             if isinstance(command, click.CommandCollection):
                 for source in command.sources:
                     section.extend(
