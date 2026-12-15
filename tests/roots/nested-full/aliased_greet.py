@@ -9,11 +9,14 @@ def greet():
     pass
 
 
-@greet.command()
+@click.command()
 @click.argument('user', envvar='USER')
 def hello(user):
     """Greet a user."""
     click.echo('Hello %s' % user)
+
+
+greet.add_command(hello, name='bonjour')
 
 
 @greet.command()

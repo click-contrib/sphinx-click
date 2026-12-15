@@ -764,6 +764,23 @@ class NestedCommandsTestCase(unittest.TestCase):
             '\n'.join(output),
         )
 
+    def test_nested_short_uses_registered_names(self):
+        ctx = self._get_ctx()
+        command = ctx.command.commands.pop('hello')
+        ctx.command.add_command(command, name='z-last')
+        ctx.command.add_command(command, name='a-first')
+
+        output = list(ext._format_command(ctx, nested='short'))
+        self.assertEqual(
+            [line for line in output if line.startswith('.. object::')],
+            ['.. object:: a-first', '.. object:: z-last'],
+        )
+
+        filtered = list(ext._format_command(ctx, nested='short', commands=['z-last']))
+        self.assertIn('.. object:: z-last', filtered)
+        self.assertNotIn('.. object:: a-first', filtered)
+        self.assertEqual(command.name, 'hello')
+
     def test_nested_full(self):
         """Validate a nested command with 'nested' of 'full'.
 

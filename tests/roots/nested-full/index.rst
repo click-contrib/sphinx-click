@@ -1,6 +1,6 @@
 Nested (full)
 =============
 
-.. click:: greet:greet
+.. click:: aliased_greet:greet
    :prog: greet
    :nested: full

@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    Document registered subcommand aliases in short command listings and full
+    command sections, including usage and link targets.
