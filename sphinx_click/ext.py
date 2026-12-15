@@ -286,9 +286,11 @@ def _format_envvars(ctx: click.Context) -> ty.Generator[str, None, None]:
         yield ''
 
 
-def _format_subcommand(command: click.Command) -> ty.Generator[str, None, None]:
+def _format_subcommand(
+    name: str, command: click.Command
+) -> ty.Generator[str, None, None]:
     """Format a sub-command of a `click.Command` or `click.Group`."""
-    yield '.. object:: {}'.format(command.name)
+    yield '.. object:: {}'.format(name)
 
     short_help = command.get_short_help_str()
 
@@ -322,8 +324,8 @@ def _get_lazyload_commands(ctx: click.Context) -> ty.Dict[str, click.Command]:
 def _filter_commands(
     ctx: click.Context,
     commands: ty.Optional[ty.List[str]] = None,
-) -> ty.List[click.Command]:
-    """Return list of used commands."""
+) -> ty.List[ty.Tuple[str, click.Command]]:
+    """Return selected commands with their registered names."""
     # click 8.2.0 deprecated MultiCommand and made it a subclass of Group
     if CLICK_VERSION >= (8, 2):
         group_cls = click.Group
@@ -335,9 +337,9 @@ def _filter_commands(
         lookup = _get_lazyload_commands(ctx)
 
     if commands is None:
-        return sorted(lookup.values(), key=lambda item: item.name)
+        return sorted(lookup.items())
 
-    return [lookup[command] for command in commands if command in lookup]
+    return [(name, lookup[name]) for name in commands if name in lookup]
 
 
 def _format_command(
@@ -407,18 +409,18 @@ def _format_command(
     if nested in (NESTED_FULL, NESTED_NONE):
         return
 
-    command_objs = _filter_commands(ctx, commands)
+    subcommands = _filter_commands(ctx, commands)
 
-    if command_objs:
+    if subcommands:
         yield '.. rubric:: Commands'
         yield ''
 
-    for command_obj in command_objs:
+    for name, command in subcommands:
         # Don't show hidden subcommands
-        if command_obj.hidden:
+        if command.hidden:
             continue
 
-        for line in _format_subcommand(command_obj):
+        for line in _format_subcommand(name, command):
             yield line
         yield ''
 
@@ -551,12 +553,11 @@ class ClickDirective(rst.Directive):
                         )
                     )
             else:
-                commands = _filter_commands(ctx, commands)
-                for command in commands:
+                for name, subcommand in _filter_commands(ctx, commands):
                     parent = ctx if not semantic_group else ctx.parent
                     section.extend(
                         self._generate_nodes(
-                            command.name, command, parent=parent, nested=nested
+                            name, subcommand, parent=parent, nested=nested
                         )
                     )
 

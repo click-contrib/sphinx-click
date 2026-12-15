@@ -141,12 +141,14 @@ def test_nested_full(make_app, rootdir):
     assert isinstance(subsection_a, nodes.section)
 
     assert isinstance(subsection_a[0], nodes.title)
-    assert subsection_a[0].astext() == 'hello'
+    assert subsection_a[0].astext() == 'bonjour'
+    assert subsection_a['ids'] == ['greet-bonjour']
     assert isinstance(subsection_a[1], nodes.paragraph)
     assert subsection_a[1].astext() == 'Greet a user.'
     assert isinstance(subsection_a[2], nodes.rubric)
     assert subsection_a[2].astext() == 'Usage'
     assert isinstance(subsection_a[3], nodes.literal_block)
+    assert subsection_a[3].astext().startswith('greet bonjour ')
     # we don't need to verify the rest of this: that's done elsewhere
 
     subsection_b = section[5]
