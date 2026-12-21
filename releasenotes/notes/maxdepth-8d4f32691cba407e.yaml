@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Add a ``:maxdepth:`` option to limit subcommand nesting with
+    ``:nested: full``. A value of ``1`` includes immediate subcommands;
+    ``0`` (the default) preserves unlimited nesting. Command collection source
+    headings do not count towards the limit.
