@@ -1,7 +1,6 @@
 # file: cli.py
 import click
 
-
 main = click.Group(
     name='Principal Commands',
     help=(
@@ -26,14 +25,12 @@ helpers = click.Group(
 @helpers.command()
 def cmd2() -> None:
     "Helper command that has no option."
-    pass
 
 
 @helpers.command()
 @click.option('--user', type=str)
 def cmd3(user: str) -> None:
     "Helper command with an option."
-    pass
 
 
 cli = click.CommandCollection(

@@ -1,8 +1,8 @@
 import pathlib
 import shutil
 
-import sphinx
 import pytest
+import sphinx
 
 # this is necessary because Sphinx isn't exposing its fixtures
 # https://docs.pytest.org/en/7.1.x/how-to/writing_plugins.html#requiring-loading-plugins-in-a-test-module-or-conftest-file

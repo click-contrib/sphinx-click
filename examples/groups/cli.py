@@ -11,7 +11,6 @@ import click
 )
 def cli(debug: bool) -> None:
     """A sample command group."""
-    pass
 
 
 @cli.command()
@@ -19,4 +18,3 @@ def cli(debug: bool) -> None:
 @click.option('--another', metavar='[FOO]', help='Another option')
 def hello(param: str, another: str) -> None:
     """A sample command."""
-    pass

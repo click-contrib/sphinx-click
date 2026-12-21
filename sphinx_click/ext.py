@@ -1,6 +1,6 @@
+import functools
 import importlib.metadata
 import inspect
-import functools
 import re
 import traceback
 import typing as ty
@@ -11,21 +11,20 @@ try:
 except ImportError:
     import click
 import click.core
-from docutils import nodes
+from docutils import nodes, statemachine
 from docutils.parsers import rst
 from docutils.parsers.rst import directives
-from docutils import statemachine
 from sphinx import application
+from sphinx.ext.autodoc.mock import mock
 from sphinx.util import logging
 from sphinx.util import nodes as sphinx_nodes
-from sphinx.ext.autodoc.mock import mock
 
 LOG = logging.getLogger(__name__)
 
 NESTED_FULL = 'full'
 NESTED_SHORT = 'short'
 NESTED_NONE = 'none'
-NestedT = ty.Literal['full', 'short', 'none', None]
+NestedT = ty.Literal['full', 'short', 'none'] | None
 
 ANSI_ESC_SEQ_RE = re.compile(r'\x1B\[\d+(;\d+){0,2}m', flags=re.MULTILINE)
 
@@ -43,8 +42,7 @@ def _process_lines(event_name: str) -> ty.Callable[[_T_Formatter], _T_Formatter]
             lines = list(func(ctx))
             if "sphinx-click-env" in ctx.meta:
                 ctx.meta["sphinx-click-env"].events.emit(event_name, ctx, lines)
-            for line in lines:
-                yield line
+            yield from lines
 
         return process_lines
 
@@ -69,7 +67,7 @@ def _get_usage(ctx: click.Context) -> str:
     return formatter.getvalue().rstrip('\n')  # type: ignore
 
 
-def _get_help_record(ctx: click.Context, opt: click.core.Option) -> ty.Tuple[str, str]:
+def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, str]:
     """Re-implementation of click.Opt.get_help_record.
 
     The variant of 'get_help_record' found in Click makes uses of slashes to
@@ -80,13 +78,13 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> ty.Tuple[str
     [1] http://www.sphinx-doc.org/en/stable/domains.html#directive-option
     """
 
-    def _write_opts(opts: ty.List[str]) -> str:
+    def _write_opts(opts: list[str]) -> str:
         rv, _ = click.formatting.join_options(opts)
         if not opt.is_flag and not opt.count:
             name = opt.name
             if opt.metavar:
                 name = opt.metavar.lstrip('<[{($').rstrip('>]})$')
-            rv += ' <{}>'.format(name)
+            rv += f' <{name}>'
         return rv  # type: ignore
 
     rv = [_write_opts(opt.opts)]
@@ -96,7 +94,7 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> ty.Tuple[str
     out = []
     if opt.help:
         if opt.required:
-            out.append('**Required** %s' % opt.help)
+            out.append(f'**Required** {opt.help}')
         else:
             out.append(opt.help)
     else:
@@ -114,7 +112,9 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> ty.Tuple[str
         # Starting from Click 7.0 show_default can be a string. This is
         # mostly useful when the default is not a constant and
         # documentation thus needs a manually written string.
-        extras.append(':default: ``%r``' % ANSI_ESC_SEQ_RE.sub('', show_default))
+        extras.append(
+            ':default: ``{!r}``'.format(ANSI_ESC_SEQ_RE.sub('', show_default))
+        )
     elif show_default and opt.default is not None:
         extras.append(
             ':default: ``%s``'
@@ -126,7 +126,9 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> ty.Tuple[str
         )
 
     if isinstance(opt.type, click.Choice):
-        extras.append(':options: %s' % ' | '.join(str(x) for x in opt.type.choices))
+        extras.append(
+            ':options: {}'.format(' | '.join(str(x) for x in opt.type.choices))
+        )
 
     if extras:
         if out:
@@ -182,7 +184,7 @@ def _format_option(
     """Format the output for a `click.core.Option`."""
     opt_help = _get_help_record(ctx, opt)
 
-    yield '.. option:: {}'.format(opt_help[0])
+    yield f'.. option:: {opt_help[0]}'
     if opt_help[1]:
         yield ''
         bar_enabled = False
@@ -209,14 +211,13 @@ def _format_options(ctx: click.Context) -> ty.Generator[str, None, None]:
     ]
 
     for param in params:
-        for line in _format_option(ctx, param):
-            yield line
+        yield from _format_option(ctx, param)
         yield ''
 
 
 def _format_argument(arg: click.Argument) -> ty.Generator[str, None, None]:
     """Format the output of a `click.Argument`."""
-    yield '.. option:: {}'.format(arg.human_readable_name)
+    yield f'.. option:: {arg.human_readable_name}'
     yield ''
     yield _indent(
         '{} argument{}'.format(
@@ -238,16 +239,15 @@ def _format_arguments(ctx: click.Context) -> ty.Generator[str, None, None]:
     params = [x for x in ctx.command.params if isinstance(x, click.Argument)]
 
     for param in params:
-        for line in _format_argument(param):
-            yield line
+        yield from _format_argument(param)
         yield ''
 
 
 def _format_envvar(
-    param: ty.Union[click.core.Option, click.Argument],
+    param: click.core.Option | click.Argument,
 ) -> ty.Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
-    yield '.. envvar:: {}'.format(param.envvar)
+    yield f'.. envvar:: {param.envvar}'
     yield '   :noindex:'
     yield ''
     if isinstance(param, click.Argument):
@@ -257,7 +257,7 @@ def _format_envvar(
         # first. For example, if '--foo' or '-f' are possible, use '--foo'.
         param_ref = param.opts[0]
 
-    yield _indent('Provide a default for :option:`{}`'.format(param_ref))
+    yield _indent(f'Provide a default for :option:`{param_ref}`')
 
 
 @_process_lines("sphinx-click-process-envars")
@@ -281,8 +281,7 @@ def _format_envvars(ctx: click.Context) -> ty.Generator[str, None, None]:
             envvar=param.envvar,
         )
         yield ''
-        for line in _format_envvar(param):
-            yield line
+        yield from _format_envvar(param)
         yield ''
 
 
@@ -290,7 +289,7 @@ def _format_subcommand(
     name: str, command: click.Command
 ) -> ty.Generator[str, None, None]:
     """Format a sub-command of a `click.Command` or `click.Group`."""
-    yield '.. object:: {}'.format(name)
+    yield f'.. object:: {name}'
 
     short_help = command.get_short_help_str()
 
@@ -313,7 +312,7 @@ def _format_epilog(ctx: click.Context) -> ty.Generator[str, None, None]:
         yield from _format_help(ctx.command.epilog)
 
 
-def _get_lazyload_commands(ctx: click.Context) -> ty.Dict[str, click.Command]:
+def _get_lazyload_commands(ctx: click.Context) -> dict[str, click.Command]:
     commands = {}
     for command in ctx.command.list_commands(ctx):
         commands[command] = ctx.command.get_command(ctx, command)
@@ -323,8 +322,8 @@ def _get_lazyload_commands(ctx: click.Context) -> ty.Dict[str, click.Command]:
 
 def _filter_commands(
     ctx: click.Context,
-    commands: ty.Optional[ty.List[str]] = None,
-) -> ty.List[ty.Tuple[str, click.Command]]:
+    commands: list[str] | None = None,
+) -> list[tuple[str, click.Command]]:
     """Return selected commands with their registered names."""
     # click 8.2.0 deprecated MultiCommand and made it a subclass of Group
     if CLICK_VERSION >= (8, 2):
@@ -345,7 +344,7 @@ def _filter_commands(
 def _format_command(
     ctx: click.Context,
     nested: NestedT,
-    commands: ty.Optional[ty.List[str]] = None,
+    commands: list[str] | None = None,
 ) -> ty.Generator[str, None, None]:
     """Format the output of `click.Command`."""
     if ctx.command.hidden:
@@ -356,7 +355,7 @@ def _format_command(
     for line in _format_description(ctx):
         yield line
 
-    yield '.. program:: {}'.format(ctx.command_path)
+    yield f'.. program:: {ctx.command_path}'
 
     # usage
 
@@ -425,13 +424,14 @@ def _format_command(
         yield ''
 
 
-def nested(argument: ty.Optional[str]) -> NestedT:
+def nested(argument: str | None) -> NestedT:
     values = (NESTED_FULL, NESTED_SHORT, NESTED_NONE, None)
 
     if argument not in values:
         raise ValueError(
-            "%s is not a valid value for ':nested:'; allowed values: %s"
-            % directives.format_values(values)
+            "{} is not a valid value for ':nested:'; allowed values: {}".format(
+                *directives.format_values(values)
+            )
         )
 
     return ty.cast(NestedT, argument)
@@ -440,48 +440,44 @@ def nested(argument: ty.Optional[str]) -> NestedT:
 class ClickDirective(rst.Directive):
     has_content = False
     required_arguments = 1
-    option_spec = {
+    option_spec: ty.ClassVar[dict[str, ty.Callable[[str], ty.Any]] | None] = {
         'prog': directives.unchanged_required,
         'nested': nested,
         'commands': directives.unchanged,
         'show-nested': directives.flag,
     }
 
-    def _load_module(self, module_path: str) -> ty.Union[click.Command, click.Group]:
+    def _load_module(self, module_path: str) -> click.Command | click.Group:
         """Load the module."""
 
         try:
             module_name, attr_name = module_path.split(':', 1)
-        except ValueError:  # noqa
-            raise self.error(
-                '"{}" is not of format "module:parser"'.format(module_path)
-            )
+        except ValueError:
+            raise self.error(f'"{module_path}" is not of format "module:parser"')
 
         try:
             with mock(self.env.config.sphinx_click_mock_imports):
                 mod = __import__(module_name, globals(), locals(), [attr_name])
         except (Exception, SystemExit) as exc:  # noqa
-            err_msg = 'Failed to import "{}" from "{}". '.format(attr_name, module_name)
+            err_msg = f'Failed to import "{attr_name}" from "{module_name}". '
             if isinstance(exc, SystemExit):
                 err_msg += 'The module appeared to call sys.exit()'
             else:
-                err_msg += 'The following exception was raised:\n{}'.format(
-                    traceback.format_exc()
+                err_msg += (
+                    f'The following exception was raised:\n{traceback.format_exc()}'
                 )
 
             raise self.error(err_msg)
 
         if not hasattr(mod, attr_name):
-            raise self.error(
-                'Module "{}" has no attribute "{}"'.format(module_name, attr_name)
-            )
+            raise self.error(f'Module "{module_name}" has no attribute "{attr_name}"')
 
         parser = getattr(mod, attr_name)
 
         if not isinstance(parser, (click.Command, click.Group)):
             raise self.error(
-                '"{}" of type "{}" is not click.Command or click.Group.'
-                '"click.BaseCommand"'.format(type(parser), module_path)
+                f'"{type(parser)}" of type "{module_path}" is not click.Command or click.Group.'
+                '"click.BaseCommand"'
             )
         return parser
 
@@ -489,11 +485,11 @@ class ClickDirective(rst.Directive):
         self,
         name: str,
         command: click.Command,
-        parent: ty.Optional[click.Context],
+        parent: click.Context | None,
         nested: NestedT,
-        commands: ty.Optional[ty.List[str]] = None,
+        commands: list[str] | None = None,
         semantic_group: bool = False,
-    ) -> ty.List[nodes.section]:
+    ) -> list[nodes.section]:
         """Generate the relevant Sphinx nodes.
 
         Format a `click.Group` or `click.Command`.
@@ -596,7 +592,7 @@ class ClickDirective(rst.Directive):
         return self._generate_nodes(prog_name, command, None, nested, commands)
 
 
-def setup(app: application.Sphinx) -> ty.Dict[str, ty.Any]:
+def setup(app: application.Sphinx) -> dict[str, ty.Any]:
     # Need autodoc to support mocking modules
     app.setup_extension('sphinx.ext.autodoc')
     app.add_directive('click', ClickDirective)

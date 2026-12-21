@@ -6,14 +6,13 @@ import click
 @click.group()
 def greet():
     """A sample command group."""
-    pass
 
 
 @greet.command()
 @click.argument('user', envvar='USER')
 def hello(user):
     """Greet a user."""
-    click.echo('Hello %s' % user)
+    click.echo(f'Hello {user}')
 
 
 @greet.command()
