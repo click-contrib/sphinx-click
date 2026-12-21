@@ -5,13 +5,17 @@ import re
 import traceback
 import warnings
 from collections.abc import Callable, Generator, Sequence
+from types import ModuleType
 from typing import Any, ClassVar, Literal, cast
 
+import click
+
 try:
-    import asyncclick as click
+    import asyncclick as _asyncclick
 except ImportError:
-    import click
-import click.core
+    asyncclick: ModuleType | None = None
+else:
+    asyncclick = _asyncclick
 from docutils import nodes, statemachine
 from docutils.parsers import rst
 from docutils.parsers.rst import directives
@@ -32,6 +36,16 @@ ANSI_ESC_SEQ_RE = re.compile(r'\x1B\[\d+(;\d+){0,2}m', flags=re.MULTILINE)
 CLICK_VERSION = tuple(
     int(x) for x in importlib.metadata.version('click').split('.')[0:2]
 )
+
+
+def _get_click_module(obj: object) -> ModuleType:
+    """Select the backend without making installed AsyncClick affect Click CLIs."""
+    if asyncclick is not None and isinstance(
+        obj, (asyncclick.Command, asyncclick.Parameter)
+    ):
+        return asyncclick
+    return click
+
 
 _T_Formatter = Callable[[click.Context], Generator[str, None, None]]
 
@@ -65,7 +79,7 @@ def _get_usage(ctx: click.Context) -> str:
     formatter = ctx.make_formatter()
     pieces = ctx.command.collect_usage_pieces(ctx)
     formatter.write_usage(ctx.command_path, ' '.join(pieces), prefix='')
-    return formatter.getvalue().rstrip('\n')  # type: ignore
+    return formatter.getvalue().rstrip('\n')
 
 
 def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, str]:
@@ -78,6 +92,8 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
 
     [1] http://www.sphinx-doc.org/en/stable/domains.html#directive-option
     """
+
+    click = _get_click_module(ctx.command)
 
     def _write_opts(opts: list[str]) -> str:
         rv, _ = click.formatting.join_options(opts)
@@ -104,6 +120,7 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
 
     extras = []
 
+    show_default: bool | str | None
     if opt.show_default is not None:
         show_default = opt.show_default
     else:
@@ -204,6 +221,7 @@ def _format_option(
 @_process_lines("sphinx-click-process-options")
 def _format_options(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Option` for a `click.Command`."""
+    click = _get_click_module(ctx.command)
     # the hidden attribute is part of click 7.x only hence use of getattr
     params = [
         param
@@ -237,6 +255,7 @@ def _format_argument(arg: click.Argument) -> Generator[str, None, None]:
 @_process_lines("sphinx-click-process-arguments")
 def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Argument` for a `click.Command`."""
+    click = _get_click_module(ctx.command)
     params = [x for x in ctx.command.params if isinstance(x, click.Argument)]
 
     for param in params:
@@ -245,12 +264,13 @@ def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
 
 
 def _format_envvar(
-    param: click.core.Option | click.Argument,
+    param: click.Parameter,
 ) -> Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
     yield f'.. envvar:: {param.envvar}'
     yield '   :noindex:'
     yield ''
+    click = _get_click_module(param)
     if isinstance(param, click.Argument):
         param_ref = param.human_readable_name
     else:
@@ -312,9 +332,10 @@ def _format_epilog(ctx: click.Context) -> Generator[str, None, None]:
 
 
 def _get_lazyload_commands(ctx: click.Context) -> dict[str, click.Command]:
+    group = cast(click.Group, ctx.command)
     commands = {}
-    for command in ctx.command.list_commands(ctx):
-        commands[command] = ctx.command.get_command(ctx, command)
+    for command in group.list_commands(ctx):
+        commands[command] = cast(click.Command, group.get_command(ctx, command))
 
     return commands
 
@@ -324,8 +345,12 @@ def _filter_commands(
     commands: list[str] | None = None,
 ) -> list[tuple[str, click.Command]]:
     """Return selected commands with their registered names."""
+    click = _get_click_module(ctx.command)
+    version = tuple(
+        int(x) for x in importlib.metadata.version(click.__name__).split('.')[:2]
+    )
     # click 8.2.0 deprecated MultiCommand and made it a subclass of Group
-    if CLICK_VERSION >= (8, 2):
+    if version >= (8, 2):
         group_cls = click.Group
     else:
         group_cls = click.MultiCommand
@@ -473,12 +498,13 @@ class ClickDirective(rst.Directive):
 
         parser = getattr(mod, attr_name)
 
-        if not isinstance(parser, (click.Command, click.Group)):
+        backend = _get_click_module(parser)
+        if not isinstance(parser, (backend.Command, backend.Group)):
             raise self.error(
                 f'"{type(parser)}" of type "{module_path}" is not click.Command or click.Group.'
                 '"click.BaseCommand"'
             )
-        return parser
+        return cast(click.Command, parser)
 
     def _generate_nodes(
         self,
@@ -503,6 +529,7 @@ class ClickDirective(rst.Directive):
             `click.CommandCollection`.
         :returns: A list of nested docutil nodes
         """
+        click = _get_click_module(command)
         ctx = click.Context(command, info_name=name, parent=parent)
 
         if command.hidden:
