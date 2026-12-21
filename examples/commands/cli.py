@@ -30,4 +30,3 @@ def cli(
     flag: bool,
 ) -> None:
     """A sample command."""
-    pass
