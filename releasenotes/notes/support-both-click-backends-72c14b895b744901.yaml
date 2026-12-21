@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Fix AsyncClick command documentation and allow Click and AsyncClick
+    commands to be documented in the same Sphinx build. Installing AsyncClick
+    no longer changes how ordinary Click commands are handled.

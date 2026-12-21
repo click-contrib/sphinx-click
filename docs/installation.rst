@@ -14,8 +14,9 @@ locally:
 
    $ pip install .
 
-*sphinx-click* supports both `click`__ and `asyncclick`__. If *asyncclick* is
-found, it will be preferred.
+*sphinx-click* supports both `click`__ and `asyncclick`__. Install *asyncclick*
+if your application uses it. The appropriate library is selected for each
+command, so both kinds of application can be documented in the same build.
 
 .. important::
 
