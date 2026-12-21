@@ -2,6 +2,8 @@ import textwrap
 import unittest
 
 import click
+import pytest
+
 from sphinx_click import ext
 
 
@@ -910,12 +912,15 @@ class CommandFilterTestCase(unittest.TestCase):
         )
 
 
+@pytest.mark.filterwarnings("ignore:'MultiCommand' is deprecated:DeprecationWarning")
 class CustomMultiCommandTestCase(unittest.TestCase):
     """Validate ``click.MultiCommand`` instances."""
 
     maxDiff = None
 
-    @unittest.skipIf(ext.CLICK_VERSION > (9, 0), 'MultiCommand is removed in Click 9.0')
+    @unittest.skipIf(
+        ext.CLICK_VERSION >= (9, 0), 'MultiCommand is removed in Click 9.0'
+    )
     def test_basics(self):
         """Validate a custom ``click.MultiCommand`` with no parameters.
 
@@ -973,7 +978,9 @@ class CustomMultiCommandTestCase(unittest.TestCase):
             '\n'.join(output),
         )
 
-    @unittest.skipIf(ext.CLICK_VERSION > (9, 0), 'MultiCommand is removed in Click 9.0')
+    @unittest.skipIf(
+        ext.CLICK_VERSION >= (9, 0), 'MultiCommand is removed in Click 9.0'
+    )
     def test_hidden(self):
         """Ensure 'hidden' subcommands are not shown."""
 
