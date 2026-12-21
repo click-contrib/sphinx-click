@@ -50,6 +50,17 @@ Once enabled, *sphinx-click* enables automatic documentation for
 
      Defaults to ``short`` unless ``show-nested`` (deprecated) is set.
 
+   ``:maxdepth:``
+     Limit subcommand nesting when using ``:nested: full``. The command referenced
+     by the directive is at depth zero. ``1`` includes its immediate subcommands,
+     ``2`` includes their subcommands, and so on. Defaults to ``0`` (unlimited).
+     The value must be a non-negative integer.
+
+     Commands at the limit retain their full documentation, but their subcommands
+     are neither documented nor listed in summary form. Presentation-only source
+     headings for command collections do not count towards the limit. This option
+     has no effect with ``:nested: short`` or ``:nested: none``.
+
    ``:commands:``
      Document only listed commands.
 
@@ -182,6 +193,20 @@ configure the ``nested`` flag to ``full``.
 .. note::
 
     The ``nested`` flag replaces the deprecated ``show-nested`` flag.
+
+To include full documentation for immediate subcommands without also documenting
+any deeper commands, combine ``:nested: full`` with ``:maxdepth: 1``:
+
+.. code-block:: rst
+
+    .. click:: hello_world:greet
+      :prog: hello-world
+      :nested: full
+      :maxdepth: 1
+
+This is useful when deeper commands are documented on separate pages. Depth is
+relative to the command referenced by each directive, so a separate directive
+for a subgroup starts counting from zero again.
 
 Conversely, if you do not wish to list these subcommands or wish to handle them
 separately, configure the ``nested`` flag to ``none``.

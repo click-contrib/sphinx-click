@@ -467,6 +467,7 @@ class ClickDirective(rst.Directive):
     option_spec: ClassVar[dict[str, Callable[[str], Any]] | None] = {
         'prog': directives.unchanged_required,
         'nested': nested,
+        'maxdepth': directives.nonnegative_int,
         'commands': directives.unchanged,
         'show-nested': directives.flag,
     }
@@ -514,6 +515,9 @@ class ClickDirective(rst.Directive):
         nested: NestedT,
         commands: list[str] | None = None,
         semantic_group: bool = False,
+        *,
+        maxdepth: int = 0,
+        current_depth: int = 0,
     ) -> list[nodes.section]:
         """Generate the relevant Sphinx nodes.
 
@@ -527,6 +531,9 @@ class ClickDirective(rst.Directive):
             empty
         :param semantic_group: Display command as title and description for
             `click.CommandCollection`.
+        :param maxdepth: Maximum subcommand depth, or zero for unlimited.
+        :param current_depth: Command depth relative to the directive's root.
+            Presentation-only command collection sources do not increase it.
         :returns: A list of nested docutil nodes
         """
         click = _get_click_module(command)
@@ -562,7 +569,7 @@ class ClickDirective(rst.Directive):
 
         # Subcommands
 
-        if nested == NESTED_FULL:
+        if nested == NESTED_FULL and (maxdepth == 0 or current_depth < maxdepth):
             if isinstance(command, click.CommandCollection):
                 for source in command.sources:
                     section.extend(
@@ -572,6 +579,8 @@ class ClickDirective(rst.Directive):
                             parent=ctx,
                             nested=nested,
                             semantic_group=True,
+                            maxdepth=maxdepth,
+                            current_depth=current_depth,
                         )
                     )
             else:
@@ -579,7 +588,12 @@ class ClickDirective(rst.Directive):
                     parent = ctx if not semantic_group else ctx.parent
                     section.extend(
                         self._generate_nodes(
-                            subcommand_name, subcommand, parent=parent, nested=nested
+                            subcommand_name,
+                            subcommand,
+                            parent=parent,
+                            nested=nested,
+                            maxdepth=maxdepth,
+                            current_depth=current_depth + 1,
                         )
                     )
 
@@ -615,7 +629,14 @@ class ClickDirective(rst.Directive):
                 command.strip() for command in self.options['commands'].split(',')
             ]
 
-        return self._generate_nodes(prog_name, command, None, nested, commands)
+        return self._generate_nodes(
+            prog_name,
+            command,
+            None,
+            nested,
+            commands,
+            maxdepth=self.options.get('maxdepth', 0),
+        )
 
 
 def setup(app: application.Sphinx) -> dict[str, Any]:
