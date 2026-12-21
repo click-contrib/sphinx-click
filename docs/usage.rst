@@ -61,6 +61,17 @@ Once enabled, *sphinx-click* enables automatic documentation for
      headings for command collections do not count towards the limit. This option
      has no effect with ``:nested: short`` or ``:nested: none``.
 
+   ``:hide-header:``
+     Omit the referenced command's entire documentation, including its title,
+     description, usage, options, arguments, environment variables and epilog.
+     Only its subcommands are shown: short summaries with ``:nested: short``
+     (the default), or full sections with ``:nested: full``. Child commands
+     retain their titles and documentation. With ``:nested: none``, or for a
+     command without visible subcommands, nothing is rendered.
+
+     This is useful beneath a handwritten heading. It does not change command
+     paths or depth counting for ``:maxdepth:``.
+
    ``:commands:``
      Document only listed commands.
 
@@ -216,6 +227,18 @@ separately, configure the ``nested`` flag to ``none``.
     .. click:: hello_world:greet
       :prog: hello-world
       :nested: none
+
+To embed just the subcommand sections beneath your own heading:
+
+.. code-block:: rst
+
+    Command reference
+    -----------------
+
+    .. click:: hello_world:greet
+      :prog: hello-world
+      :nested: full
+      :hide-header:
 
 You can also document only selected commands by using ``:commands:`` option.
 
