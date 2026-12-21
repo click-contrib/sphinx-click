@@ -3,8 +3,9 @@ import importlib.metadata
 import inspect
 import re
 import traceback
-import typing as ty
 import warnings
+from collections.abc import Callable, Generator, Sequence
+from typing import Any, ClassVar, Literal, cast
 
 try:
     import asyncclick as click
@@ -24,7 +25,7 @@ LOG = logging.getLogger(__name__)
 NESTED_FULL = 'full'
 NESTED_SHORT = 'short'
 NESTED_NONE = 'none'
-NestedT = ty.Literal['full', 'short', 'none'] | None
+NestedT = Literal['full', 'short', 'none'] | None
 
 ANSI_ESC_SEQ_RE = re.compile(r'\x1B\[\d+(;\d+){0,2}m', flags=re.MULTILINE)
 
@@ -32,13 +33,13 @@ CLICK_VERSION = tuple(
     int(x) for x in importlib.metadata.version('click').split('.')[0:2]
 )
 
-_T_Formatter = ty.Callable[[click.Context], ty.Generator[str, None, None]]
+_T_Formatter = Callable[[click.Context], Generator[str, None, None]]
 
 
-def _process_lines(event_name: str) -> ty.Callable[[_T_Formatter], _T_Formatter]:
+def _process_lines(event_name: str) -> Callable[[_T_Formatter], _T_Formatter]:
     def decorator(func: _T_Formatter) -> _T_Formatter:
         @functools.wraps(func)
-        def process_lines(ctx: click.Context) -> ty.Generator[str, None, None]:
+        def process_lines(ctx: click.Context) -> Generator[str, None, None]:
             lines = list(func(ctx))
             if "sphinx-click-env" in ctx.meta:
                 ctx.meta["sphinx-click-env"].events.emit(event_name, ctx, lines)
@@ -52,7 +53,7 @@ def _process_lines(event_name: str) -> ty.Callable[[_T_Formatter], _T_Formatter]
 def _indent(text: str, level: int = 1) -> str:
     prefix = ' ' * (4 * level)
 
-    def prefixed_lines() -> ty.Generator[str, None, None]:
+    def prefixed_lines() -> Generator[str, None, None]:
         for line in text.splitlines(True):
             yield (prefix + line if line.strip() else line)
 
@@ -139,7 +140,7 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
     return ', '.join(rv), '\n'.join(out)
 
 
-def _format_help(help_string: str) -> ty.Generator[str, None, None]:
+def _format_help(help_string: str) -> Generator[str, None, None]:
     help_string = inspect.cleandoc(ANSI_ESC_SEQ_RE.sub('', help_string))
 
     bar_enabled = False
@@ -157,7 +158,7 @@ def _format_help(help_string: str) -> ty.Generator[str, None, None]:
 
 
 @_process_lines("sphinx-click-process-description")
-def _format_description(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_description(ctx: click.Context) -> Generator[str, None, None]:
     """Format the description for a given `click.Command`.
 
     We parse this as reStructuredText, allowing users to embed rich
@@ -169,7 +170,7 @@ def _format_description(ctx: click.Context) -> ty.Generator[str, None, None]:
 
 
 @_process_lines("sphinx-click-process-usage")
-def _format_usage(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_usage(ctx: click.Context) -> Generator[str, None, None]:
     """Format the usage for a `click.Command`."""
     yield '.. code-block:: shell'
     yield ''
@@ -180,7 +181,7 @@ def _format_usage(ctx: click.Context) -> ty.Generator[str, None, None]:
 
 def _format_option(
     ctx: click.Context, opt: click.core.Option
-) -> ty.Generator[str, None, None]:
+) -> Generator[str, None, None]:
     """Format the output for a `click.core.Option`."""
     opt_help = _get_help_record(ctx, opt)
 
@@ -201,7 +202,7 @@ def _format_option(
 
 
 @_process_lines("sphinx-click-process-options")
-def _format_options(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_options(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Option` for a `click.Command`."""
     # the hidden attribute is part of click 7.x only hence use of getattr
     params = [
@@ -215,7 +216,7 @@ def _format_options(ctx: click.Context) -> ty.Generator[str, None, None]:
         yield ''
 
 
-def _format_argument(arg: click.Argument) -> ty.Generator[str, None, None]:
+def _format_argument(arg: click.Argument) -> Generator[str, None, None]:
     """Format the output of a `click.Argument`."""
     yield f'.. option:: {arg.human_readable_name}'
     yield ''
@@ -234,7 +235,7 @@ def _format_argument(arg: click.Argument) -> ty.Generator[str, None, None]:
 
 
 @_process_lines("sphinx-click-process-arguments")
-def _format_arguments(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Argument` for a `click.Command`."""
     params = [x for x in ctx.command.params if isinstance(x, click.Argument)]
 
@@ -245,7 +246,7 @@ def _format_arguments(ctx: click.Context) -> ty.Generator[str, None, None]:
 
 def _format_envvar(
     param: click.core.Option | click.Argument,
-) -> ty.Generator[str, None, None]:
+) -> Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
     yield f'.. envvar:: {param.envvar}'
     yield '   :noindex:'
@@ -261,7 +262,7 @@ def _format_envvar(
 
 
 @_process_lines("sphinx-click-process-envars")
-def _format_envvars(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
     """Format all envvars for a `click.Command`."""
 
     auto_envvar_prefix = ctx.auto_envvar_prefix
@@ -285,9 +286,7 @@ def _format_envvars(ctx: click.Context) -> ty.Generator[str, None, None]:
         yield ''
 
 
-def _format_subcommand(
-    name: str, command: click.Command
-) -> ty.Generator[str, None, None]:
+def _format_subcommand(name: str, command: click.Command) -> Generator[str, None, None]:
     """Format a sub-command of a `click.Command` or `click.Group`."""
     yield f'.. object:: {name}'
 
@@ -302,7 +301,7 @@ def _format_subcommand(
 
 
 @_process_lines("sphinx-click-process-epilog")
-def _format_epilog(ctx: click.Context) -> ty.Generator[str, None, None]:
+def _format_epilog(ctx: click.Context) -> Generator[str, None, None]:
     """Format the epilog for a given `click.Command`.
 
     We parse this as reStructuredText, allowing users to embed rich
@@ -345,7 +344,7 @@ def _format_command(
     ctx: click.Context,
     nested: NestedT,
     commands: list[str] | None = None,
-) -> ty.Generator[str, None, None]:
+) -> Generator[str, None, None]:
     """Format the output of `click.Command`."""
     if ctx.command.hidden:
         return None
@@ -434,13 +433,13 @@ def nested(argument: str | None) -> NestedT:
             )
         )
 
-    return ty.cast(NestedT, argument)
+    return cast(NestedT, argument)
 
 
 class ClickDirective(rst.Directive):
     has_content = False
     required_arguments = 1
-    option_spec: ty.ClassVar[dict[str, ty.Callable[[str], ty.Any]] | None] = {
+    option_spec: ClassVar[dict[str, Callable[[str], Any]] | None] = {
         'prog': directives.unchanged_required,
         'nested': nested,
         'commands': directives.unchanged,
@@ -549,17 +548,17 @@ class ClickDirective(rst.Directive):
                         )
                     )
             else:
-                for name, subcommand in _filter_commands(ctx, commands):
+                for subcommand_name, subcommand in _filter_commands(ctx, commands):
                     parent = ctx if not semantic_group else ctx.parent
                     section.extend(
                         self._generate_nodes(
-                            name, subcommand, parent=parent, nested=nested
+                            subcommand_name, subcommand, parent=parent, nested=nested
                         )
                     )
 
         return [section]
 
-    def run(self) -> ty.Sequence[nodes.section]:
+    def run(self) -> Sequence[nodes.section]:
         self.env = self.state.document.settings.env
 
         command = self._load_module(self.arguments[0])
@@ -592,7 +591,7 @@ class ClickDirective(rst.Directive):
         return self._generate_nodes(prog_name, command, None, nested, commands)
 
 
-def setup(app: application.Sphinx) -> dict[str, ty.Any]:
+def setup(app: application.Sphinx) -> dict[str, Any]:
     # Need autodoc to support mocking modules
     app.setup_extension('sphinx.ext.autodoc')
     app.add_directive('click', ClickDirective)
