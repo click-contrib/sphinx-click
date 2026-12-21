@@ -482,3 +482,73 @@ def test_hide_header_hidden_root(build, command_module):
     app, content = build(options='   :hide-header:\n   :nested: full\n')
     assert not app._warning.getvalue()
     assert content.astext() == 'Depth example'
+
+
+def _command_summaries(content):
+    return [
+        node.astext().split('\n')[0]
+        for node in content.findall(sphinx_nodes.desc)
+        if node.get('objtype') == 'object'
+    ]
+
+
+@pytest.mark.parametrize('command', ['cli', 'collection', 'nested_collection'])
+@pytest.mark.parametrize('depth', [0, 1, 2, 3])
+def test_nested_complete(build, command, depth):
+    app, content = build(command, f'   :nested: complete\n   :maxdepth: {depth}\n')
+    assert not app._warning.getvalue()
+    expected = ['manage', 'status']
+    if depth != 1:
+        expected.extend(['create', 'users'])
+        if depth != 2:
+            expected.append('list')
+    assert _command_summaries(content) == expected
+    titles = [node.astext() for node in content.findall(nodes.title)]
+    assert 'manage' in titles and 'status' in titles
+    assert ('create' in titles) == (depth != 1)
+    assert ('list' in titles) == (depth not in (1, 2))
+    # Each ordinary command gets one usage block, not a second copy from
+    # generating the overview. Collection source headings have no usage.
+    usages = list(content.findall(nodes.literal_block))
+    assert len(usages) == 3 + (2 if depth != 1 else 0) + (
+        1 if depth not in (1, 2) else 0
+    )
+    assert content.astext().count('Root documentation.') == 1
+    assert 'Hidden documentation.' not in content.astext()
+    if depth != 1:
+        assert '--name' in content.astext()
+
+
+def test_nested_complete_filter(build):
+    app, content = build(options='   :nested: complete\n   :commands: manage\n')
+    assert not app._warning.getvalue()
+    assert _command_summaries(content) == ['manage', 'create', 'users', 'list']
+    assert 'Status documentation.' not in content.astext()
+
+
+def test_nested_complete_default_depth(build):
+    app, content = build(options='   :nested: complete\n')
+    assert not app._warning.getvalue()
+    assert _command_summaries(content) == [
+        'manage',
+        'status',
+        'create',
+        'users',
+        'list',
+    ]
+
+
+def test_nested_complete_subgroup(build):
+    app, content = build('admin', '   :nested: complete\n   :maxdepth: 1\n')
+    assert not app._warning.getvalue()
+    assert _command_summaries(content) == ['create', 'users']
+    assert 'List documentation.' not in content.astext()
+
+
+def test_nested_complete_leaf(build, command_module):
+    command_module.leaf = command_module.admin.commands['create']
+    app, content = build('leaf', '   :nested: complete\n')
+    assert not app._warning.getvalue()
+    assert _command_summaries(content) == []
+    assert len(list(content.findall(nodes.literal_block))) == 1
+    assert 'Create documentation.' in content.astext()

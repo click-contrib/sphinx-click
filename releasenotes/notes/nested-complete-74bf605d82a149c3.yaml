@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Add ``:nested: complete`` to include a short command overview followed by
+    full subcommand documentation for each expanded group. Like
+    ``:nested: full``, this supports ``:maxdepth:``; commands beyond the depth
+    limit are omitted from both overviews and full documentation.
