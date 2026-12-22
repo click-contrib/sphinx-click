@@ -293,6 +293,18 @@ using *sphinx-click* and the following directive:
 This will render the subcommands of each group in different sections, one for each
 group in ``sources``. An example is provided in :doc:`examples/commandcollections`.
 
+Documenting Flask commands
+--------------------------
+
+Commands discovered dynamically from a ``flask.cli.FlaskGroup`` can use
+``flask.cli.with_appcontext`` during command discovery. Point the ``click``
+directive at the Flask group as you would for another Click application.
+Flask must be installed in the environment that builds the documentation.
+
+Discovering these commands may invoke the Flask application factory, so the
+factory must be able to run in the documentation build environment. Command
+callbacks are not invoked to generate documentation.
+
 Modifying ``sys.path``
 ----------------------
 
