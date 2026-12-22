@@ -38,6 +38,7 @@ docs = [
     "reno",
 ]
 test = [
+    "flask>=2.2",
     "pytest",
     "pytest-cov",
 ]

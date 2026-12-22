@@ -5,6 +5,7 @@ import re
 import traceback
 import warnings
 from collections.abc import Callable, Generator, Iterable, Sequence
+from contextlib import nullcontext
 from types import ModuleType
 from typing import Any, ClassVar, Literal, cast
 
@@ -335,10 +336,40 @@ def _format_epilog(ctx: click.Context) -> Generator[str, None, None]:
 def _get_lazyload_commands(ctx: click.Context) -> dict[str, click.Command]:
     group = cast(click.Group, ctx.command)
     commands = {}
-    for command in group.list_commands(ctx):
-        commands[command] = cast(click.Command, group.get_command(ctx, command))
+    # Click decorators (such as Flask's with_appcontext) resolve the active
+    # context through thread-local state, rather than only the passed argument.
+    # Close it after discovery so registered resources are released on errors.
+    scope = ctx.scope() if _get_click_module(group) is click else nullcontext()
+    with scope:
+        for command in group.list_commands(ctx):
+            commands[command] = cast(click.Command, group.get_command(ctx, command))
 
     return commands
+
+
+def _create_context(
+    command: click.Command, name: str, parent: click.Context | None
+) -> click.Context:
+    backend = _get_click_module(command)
+    ctx = cast(click.Context, backend.Context(command, info_name=name, parent=parent))
+    if backend is not click:
+        return ctx
+
+    # Flask is optional. FlaskGroup.make_context normally supplies ScriptInfo
+    # before parsing CLI options. Documentation must not parse arguments or
+    # execute command callbacks, so initialize only the app loader here.
+    try:
+        from flask.cli import FlaskGroup, ScriptInfo
+    except ImportError:
+        return ctx
+
+    if isinstance(command, FlaskGroup):
+        if "obj" in command.context_settings:
+            ctx.obj = command.context_settings["obj"]
+        elif ctx.obj is None:
+            ctx.obj = ScriptInfo(create_app=command.create_app, set_debug_flag=False)
+
+    return ctx
 
 
 def _filter_commands(
@@ -544,7 +575,7 @@ class ClickDirective(rst.Directive):
         :returns: A list of nested docutil nodes
         """
         click = _get_click_module(command)
-        ctx = click.Context(command, info_name=name, parent=parent)
+        ctx = _create_context(command, name, parent)
 
         if command.hidden:
             return []
