@@ -1181,3 +1181,211 @@ class AutoEnvvarPrefixTestCase(unittest.TestCase):
             ).lstrip(),
             '\n'.join(output),
         )
+
+    def test_group_nested_context_settings(self):
+        """Validate nested groups with ``auto_envvar_prefix`` in ``context_settings``."""
+
+        @click.group(
+            context_settings={'auto_envvar_prefix': 'my-app'},
+            invoke_without_command=True,
+        )
+        @click.option('--global-opt', help='Global option.')
+        @click.option('--explicit', envvar='CUSTOM_GLOBAL', help='Explicit envvar.')
+        @click.option('--no-auto', allow_from_autoenv=False, help='No auto envvar.')
+        def cli(global_opt, explicit, no_auto):
+            """Root group."""
+
+        @cli.group('sub-grp', invoke_without_command=True)
+        @click.option('--grp-opt', help='Group option.')
+        def sub_grp(grp_opt):
+            """Subgroup."""
+
+        @sub_grp.command('run-job')
+        @click.option('--job-opt', help='Job option.')
+        @click.option('--explicit-job', envvar='EXPLICIT_JOB', help='Explicit job.')
+        @click.option('--empty-env', envvar='', help='Empty explicit envvar.')
+        @click.option('--no-auto-job', allow_from_autoenv=False, help='No auto.')
+        @click.argument('target', required=False)
+        def run_job(job_opt, explicit_job, empty_env, no_auto_job, target):
+            """Run a job."""
+
+        @cli.group(
+            'override-grp',
+            context_settings={'auto_envvar_prefix': 'alt-pfx'},
+            invoke_without_command=True,
+        )
+        @click.option('--alt-opt', help='Alt option.')
+        def override_grp(alt_opt):
+            """Override group."""
+
+        @override_grp.command('leaf')
+        @click.option('--leaf-opt', help='Leaf option.')
+        def leaf(leaf_opt):
+            """Leaf command."""
+
+        @cli.command('none-pfx', context_settings={'auto_envvar_prefix': None})
+        @click.option('--opt', help='Inherited option.')
+        def none_pfx(opt):
+            """Explicit None inherits parent prefix."""
+
+        def _envvars(ctx):
+            return [
+                line.removeprefix('.. envvar:: ')
+                for line in ext._format_envvars(ctx)
+                if line.startswith('.. envvar:: ')
+            ]
+
+        cli_ctx = click.Context(cli, info_name='tool')
+        sub_ctx = click.Context(sub_grp, info_name='sub-grp', parent=cli_ctx)
+        job_ctx = click.Context(run_job, info_name='run-job', parent=sub_ctx)
+        override_ctx = click.Context(
+            override_grp, info_name='override-grp', parent=cli_ctx
+        )
+        leaf_ctx = click.Context(leaf, info_name='leaf', parent=override_ctx)
+        none_ctx = click.Context(none_pfx, info_name='none-pfx', parent=cli_ctx)
+
+        self.assertEqual(_envvars(cli_ctx), ['MY_APP_GLOBAL_OPT', 'CUSTOM_GLOBAL'])
+        self.assertEqual(_envvars(sub_ctx), ['MY_APP_SUB_GRP_GRP_OPT'])
+        self.assertEqual(
+            _envvars(job_ctx),
+            [
+                'MY_APP_SUB_GRP_RUN_JOB_JOB_OPT',
+                'EXPLICIT_JOB',
+                'MY_APP_SUB_GRP_RUN_JOB_EMPTY_ENV',
+            ],
+        )
+        self.assertEqual(_envvars(override_ctx), ['ALT_PFX_ALT_OPT'])
+        self.assertEqual(_envvars(leaf_ctx), ['ALT_PFX_LEAF_LEAF_OPT'])
+        self.assertEqual(_envvars(none_ctx), ['MY_APP_NONE_PFX_OPT'])
+
+        # Compare against Click's actual runtime resolution using CliRunner.
+        from click.testing import CliRunner
+
+        resolved = {}
+
+        cli.callback = lambda **kw: resolved.setdefault('cli', kw)
+        sub_grp.callback = lambda **kw: resolved.setdefault('sub-grp', kw)
+        run_job.callback = lambda **kw: resolved.setdefault('run-job', kw)
+        override_grp.callback = lambda **kw: resolved.setdefault('override-grp', kw)
+        leaf.callback = lambda **kw: resolved.setdefault('leaf', kw)
+        none_pfx.callback = lambda **kw: resolved.setdefault('none-pfx', kw)
+
+        runner = CliRunner()
+        env = {
+            'MY_APP_GLOBAL_OPT': 'g',
+            'CUSTOM_GLOBAL': 'cg',
+            'MY_APP_NO_AUTO': 'nope',
+            'MY_APP_SUB_GRP_GRP_OPT': 'sg',
+            'MY_APP_SUB_GRP_RUN_JOB_JOB_OPT': 'j',
+            'EXPLICIT_JOB': 'ej',
+            'MY_APP_SUB_GRP_RUN_JOB_EMPTY_ENV': 'ee',
+            'MY_APP_SUB_GRP_RUN_JOB_NO_AUTO_JOB': 'nope',
+            'MY_APP_SUB_GRP_RUN_JOB_TARGET': 'nope',
+            'ALT_PFX_ALT_OPT': 'ao',
+            'ALT_PFX_LEAF_LEAF_OPT': 'lo',
+            'MY_APP_NONE_PFX_OPT': 'np',
+        }
+        for args in [
+            [],
+            ['sub-grp'],
+            ['sub-grp', 'run-job'],
+            ['override-grp'],
+            ['override-grp', 'leaf'],
+            ['none-pfx'],
+        ]:
+            result = runner.invoke(cli, args, env=env)
+            self.assertEqual(result.exit_code, 0, result.output)
+
+        self.assertEqual(
+            resolved['cli'],
+            {'global_opt': 'g', 'explicit': 'cg', 'no_auto': None},
+        )
+        self.assertEqual(resolved['sub-grp'], {'grp_opt': 'sg'})
+        self.assertEqual(
+            resolved['run-job'],
+            {
+                'job_opt': 'j',
+                'explicit_job': 'ej',
+                'empty_env': 'ee',
+                'no_auto_job': None,
+                'target': None,
+            },
+        )
+        self.assertEqual(resolved['override-grp'], {'alt_opt': 'ao'})
+        self.assertEqual(resolved['leaf'], {'leaf_opt': 'lo'})
+        self.assertEqual(resolved['none-pfx'], {'opt': 'np'})
+
+    def test_context_auto_envvar_prefix_override(self):
+        """Explicit context ``auto_envvar_prefix`` overrides ``context_settings``."""
+
+        @click.group(context_settings={'auto_envvar_prefix': 'from-settings'})
+        @click.option('--opt', help='An option.')
+        def cli(opt):
+            """A group."""
+
+        @cli.command('sub')
+        @click.option('--sub-opt', help='A sub option.')
+        def sub(sub_opt):
+            """A subcommand."""
+
+        def _envvars(ctx):
+            return [
+                line.removeprefix('.. envvar:: ')
+                for line in ext._format_envvars(ctx)
+                if line.startswith('.. envvar:: ')
+            ]
+
+        override_ctx = click.Context(
+            cli, info_name='tool', auto_envvar_prefix='from-ctx'
+        )
+        override_sub_ctx = click.Context(sub, info_name='sub', parent=override_ctx)
+        empty_ctx = click.Context(cli, info_name='tool', auto_envvar_prefix='')
+
+        self.assertEqual(_envvars(override_ctx), ['FROM_CTX_OPT'])
+        self.assertEqual(_envvars(override_sub_ctx), ['FROM_CTX_SUB_SUB_OPT'])
+        self.assertEqual(_envvars(empty_ctx), ['_OPT'])
+
+    def test_does_not_mutate_parameters_and_is_repeatable(self):
+        """Formatting auto envvars must not mutate caller parameter objects."""
+
+        @click.command()
+        @click.option('--opt', help='Auto option.')
+        @click.option('--explicit', envvar='EXPLICIT', help='Explicit option.')
+        def cmd(opt, explicit):
+            """A command."""
+
+        def _envvars(ctx):
+            return [
+                line.removeprefix('.. envvar:: ')
+                for line in ext._format_envvars(ctx)
+                if line.startswith('.. envvar:: ')
+            ]
+
+        first = click.Context(cmd, info_name='cmd', auto_envvar_prefix='FIRST')
+        second = click.Context(cmd, info_name='cmd', auto_envvar_prefix='SECOND')
+        plain = click.Context(cmd, info_name='cmd')
+
+        self.assertEqual(_envvars(first), ['FIRST_OPT', 'EXPLICIT'])
+        self.assertIsNone(cmd.params[0].envvar)
+        self.assertEqual(cmd.params[1].envvar, 'EXPLICIT')
+
+        self.assertEqual(_envvars(second), ['SECOND_OPT', 'EXPLICIT'])
+        self.assertIsNone(cmd.params[0].envvar)
+
+        self.assertEqual(_envvars(plain), ['EXPLICIT'])
+        self.assertIsNone(cmd.params[0].envvar)
+
+        # Same command registered under two aliases gets distinct envvars.
+        @click.group(context_settings={'auto_envvar_prefix': 'APP'})
+        def grp():
+            """A group."""
+
+        grp.add_command(cmd, name='alias-a')
+        grp.add_command(cmd, name='alias-b')
+        grp_ctx = click.Context(grp, info_name='grp')
+        alias_a_ctx = click.Context(cmd, info_name='alias-a', parent=grp_ctx)
+        alias_b_ctx = click.Context(cmd, info_name='alias-b', parent=grp_ctx)
+
+        self.assertEqual(_envvars(alias_a_ctx), ['APP_ALIAS_A_OPT', 'EXPLICIT'])
+        self.assertEqual(_envvars(alias_b_ctx), ['APP_ALIAS_B_OPT', 'EXPLICIT'])
+        self.assertIsNone(cmd.params[0].envvar)
