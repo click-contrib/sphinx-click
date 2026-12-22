@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Support documenting dynamically discovered Flask CLI commands that need
+    an application context, including commands discovered via
+    ``flask.cli.with_appcontext``. The Flask application factory may run during
+    discovery, but command callbacks are not executed.
