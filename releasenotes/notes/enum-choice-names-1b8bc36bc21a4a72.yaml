@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    Show enum member names in the choices for a ``click.Choice`` option so
+    the documented values match the names accepted by Click.

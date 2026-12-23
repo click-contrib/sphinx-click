@@ -5,6 +5,7 @@ import re
 import traceback
 import warnings
 from collections.abc import Callable, Generator, Iterable, Sequence
+from enum import Enum
 from types import ModuleType
 from typing import Any, ClassVar, Literal, cast
 
@@ -145,9 +146,8 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
         )
 
     if isinstance(opt.type, click.Choice):
-        extras.append(
-            ':options: {}'.format(' | '.join(str(x) for x in opt.type.choices))
-        )
+        choices = (x.name if isinstance(x, Enum) else str(x) for x in opt.type.choices)
+        extras.append(':options: {}'.format(' | '.join(choices)))
 
     if extras:
         if out:

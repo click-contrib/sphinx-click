@@ -2,6 +2,7 @@
 
 import importlib
 import pickle
+from enum import Enum
 
 import pytest
 from docutils import nodes
@@ -33,6 +34,21 @@ def test_format_command(backend):
     assert '.. envvar:: NAME' in lines
     assert ':option:`--color`' in text
     assert ':option:`NAME`' in text
+
+
+def test_enum_choices(backend):
+    class Color(Enum):
+        RED = 1
+        BLUE = 2
+
+    @backend.command()
+    @backend.option('--color', type=backend.Choice(Color))
+    def paint(color):
+        pass
+
+    ctx = backend.Context(paint, info_name='paint')
+    lines = list(ext._format_command(ctx, nested=ext.NESTED_FULL))
+    assert '    :options: RED | BLUE' in lines
 
 
 def test_lazy_commands(backend):
