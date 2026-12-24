@@ -1,3 +1,4 @@
+import asyncio
 import functools
 import importlib.metadata
 import inspect
@@ -334,11 +335,24 @@ def _format_epilog(ctx: click.Context) -> Generator[str, None, None]:
 
 def _get_lazyload_commands(ctx: click.Context) -> dict[str, click.Command]:
     group = cast(click.Group, ctx.command)
-    commands = {}
-    for command in group.list_commands(ctx):
-        commands[command] = cast(click.Command, group.get_command(ctx, command))
 
-    return commands
+    def discover() -> dict[str, click.Command]:
+        commands = {}
+        for command in group.list_commands(ctx):
+            commands[command] = cast(click.Command, group.get_command(ctx, command))
+        return commands
+
+    if _get_click_module(group) is click:
+        with ctx.scope():
+            return discover()
+
+    # AsyncClick has an asynchronous context manager, even though its command
+    # discovery methods are synchronous. Sphinx's directive runs synchronously.
+    async def discover_async() -> dict[str, click.Command]:
+        async with cast(Any, ctx).scope():
+            return discover()
+
+    return asyncio.run(discover_async())
 
 
 def _filter_commands(
