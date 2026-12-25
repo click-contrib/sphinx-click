@@ -754,6 +754,24 @@ class NestedCommandsTestCase(unittest.TestCase):
             '\n'.join(output),
         )
 
+    def test_nested_short_does_not_truncate(self):
+        """Validate that sub-command help is not cut at Click's 45 characters."""
+
+        @click.group()
+        def cli():
+            """A sample command group."""
+
+        @cli.command()
+        def hello():
+            """Print a friendly greeting to the person who runs this command. More."""
+
+        ctx = click.Context(cli, info_name='cli')
+        output = list(ext._format_command(ctx, nested='short'))
+
+        self.assertIn(
+            '    Print a friendly greeting to the person who runs this command.', output
+        )
+
     def test_nested_short_uses_registered_names(self):
         ctx = self._get_ctx()
         command = ctx.command.commands.pop('hello')

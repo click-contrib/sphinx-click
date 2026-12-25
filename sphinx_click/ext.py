@@ -2,6 +2,7 @@ import functools
 import importlib.metadata
 import inspect
 import re
+import sys
 import traceback
 import warnings
 from collections.abc import Callable, Generator, Iterable, Sequence
@@ -311,7 +312,7 @@ def _format_subcommand(name: str, command: click.Command) -> Generator[str, None
     """Format a sub-command of a `click.Command` or `click.Group`."""
     yield f'.. object:: {name}'
 
-    short_help = command.get_short_help_str()
+    short_help = command.get_short_help_str(limit=sys.maxsize)
 
     if short_help:
         yield ''
