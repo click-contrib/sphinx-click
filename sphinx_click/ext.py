@@ -150,6 +150,23 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
         choices = (x.name if isinstance(x, Enum) else str(x) for x in opt.type.choices)
         extras.append(':options: {}'.format(' | '.join(choices)))
 
+    if isinstance(opt.type, (click.IntRange, click.FloatRange)):
+        minimum = opt.type.min
+        maximum = opt.type.max
+        lower_op = '<' if opt.type.min_open else '<='
+        upper_op = '<' if opt.type.max_open else '<='
+        range_description = ''
+        if minimum is not None and maximum is not None:
+            range_description = f'{minimum}{lower_op}x{upper_op}{maximum}'
+        elif minimum is not None and not (opt.count and minimum == 0):
+            # Click omits the implicit, unbounded range of a count option.
+            op = '>' if opt.type.min_open else '>='
+            range_description = f'x{op}{minimum}'
+        elif maximum is not None:
+            range_description = f'x{upper_op}{maximum}'
+        if range_description:
+            extras.append(f':range: ``{range_description}``')
+
     if extras:
         if out:
             out.append('')
