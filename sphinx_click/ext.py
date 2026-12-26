@@ -136,14 +136,15 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
             ':default: ``{!r}``'.format(ANSI_ESC_SEQ_RE.sub('', show_default))
         )
     elif show_default and opt.default is not None:
-        extras.append(
-            ':default: ``%s``'
-            % (
-                ', '.join(repr(d) for d in opt.default)
-                if isinstance(opt.default, (list, tuple))
-                else repr(opt.default)
-            )
+        default = (
+            ', '.join(repr(d) for d in opt.default)
+            if isinstance(opt.default, (list, tuple))
+            else repr(opt.default)
         )
+        # Like Click, show nothing for an empty sequence. Empty inline literals
+        # are not valid reStructuredText and would be parsed as a section title.
+        if default:
+            extras.append(f':default: ``{default}``')
 
     if isinstance(opt.type, click.Choice):
         choices = (x.name if isinstance(x, Enum) else str(x) for x in opt.type.choices)

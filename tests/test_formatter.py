@@ -304,6 +304,52 @@ class CommandTestCase(unittest.TestCase):
             '\n'.join(output),
         )
 
+    def test_empty_sequence_default(self):
+        """Validate that an empty sequence is not shown as a default.
+
+        Regression test for https://github.com/click-contrib/sphinx-click/issues/156
+        """
+
+        @click.command()
+        @click.option(
+            '--include',
+            '-i',
+            help='Codes to enable.',
+            default=(),
+            multiple=True,
+            show_default=True,
+        )
+        @click.option('--exclude', default=[], multiple=True, show_default=True)
+        def foobar(include, exclude):
+            """A sample command."""
+
+        ctx = click.Context(foobar, info_name='foobar')
+        output = list(ext._format_command(ctx, nested='short'))
+
+        self.assertEqual(
+            textwrap.dedent(
+                """
+        A sample command.
+
+        .. program:: foobar
+        .. rubric:: Usage
+
+        .. code-block:: shell
+
+            foobar [OPTIONS]
+
+        .. rubric:: Options
+
+        .. option:: -i, --include <include>
+
+            Codes to enable.
+
+        .. option:: --exclude <exclude>
+        """
+            ).lstrip(),
+            '\n'.join(output),
+        )
+
     def test_show_default(self):
         """Validate formatting of show_default via context_settings."""
 
