@@ -1199,3 +1199,17 @@ class AutoEnvvarPrefixTestCase(unittest.TestCase):
             ).lstrip(),
             '\n'.join(output),
         )
+
+    def test_multiple_envvars(self):
+        """Validate an option with a list of environment variables."""
+
+        @click.command()
+        @click.option('--param', envvar=['FIRST', 'SECOND'])
+        def cli(param):
+            """A CLI with two envvars."""
+
+        ctx = click.Context(cli, info_name='cli')
+        output = list(ext._format_envvars(ctx))
+
+        self.assertIn('.. envvar:: FIRST', output)
+        self.assertIn('.. envvar:: SECOND', output)

@@ -267,9 +267,10 @@ def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
 
 def _format_envvar(
     param: click.Parameter,
+    envvar: str,
 ) -> Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
-    yield f'.. envvar:: {param.envvar}'
+    yield f'.. envvar:: {envvar}'
     yield '   :noindex:'
     yield ''
     click = _get_click_module(param)
@@ -298,14 +299,19 @@ def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
         params = [x for x in ctx.command.params if x.envvar]
 
     for param in params:
-        yield '.. _{command_name}-{param_name}-{envvar}:'.format(
-            command_name=ctx.command_path.replace(' ', '-'),
-            param_name=param.name,
-            envvar=param.envvar,
+        # click accepts one name or a sequence of names
+        envvars = (
+            [param.envvar] if isinstance(param.envvar, str) else param.envvar or []
         )
-        yield ''
-        yield from _format_envvar(param)
-        yield ''
+        for envvar in envvars:
+            yield '.. _{command_name}-{param_name}-{envvar}:'.format(
+                command_name=ctx.command_path.replace(' ', '-'),
+                param_name=param.name,
+                envvar=envvar,
+            )
+            yield ''
+            yield from _format_envvar(param, envvar)
+            yield ''
 
 
 def _format_subcommand(name: str, command: click.Command) -> Generator[str, None, None]:

@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    An option or argument with more than one environment variable now documents
+    each name. Before, the documentation showed the Python list as one name.
