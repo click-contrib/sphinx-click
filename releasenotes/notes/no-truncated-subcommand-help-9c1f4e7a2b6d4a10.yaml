@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    Short help for sub-commands is no longer cut at 45 characters when
+    :nested: is short. The first sentence now appears in full.
