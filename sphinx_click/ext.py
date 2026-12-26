@@ -265,11 +265,34 @@ def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
         yield ''
 
 
+def _get_auto_envvar_prefix(ctx: click.Context) -> str | None:
+    """Resolve ``auto_envvar_prefix`` matching Click's ``Context`` semantics."""
+    if ctx.auto_envvar_prefix is not None:
+        return ctx.auto_envvar_prefix
+
+    prefix = cast(str | None, ctx.command.context_settings.get('auto_envvar_prefix'))
+    if prefix is None:
+        if ctx.parent is not None and ctx.info_name is not None:
+            parent_prefix = _get_auto_envvar_prefix(ctx.parent)
+            if parent_prefix is not None:
+                prefix = f'{parent_prefix}_{ctx.info_name.upper()}'
+    else:
+        prefix = prefix.upper()
+
+    if prefix is not None:
+        prefix = prefix.replace('-', '_')
+
+    return prefix
+
+
 def _format_envvar(
     param: click.Parameter,
+    envvar: str | Sequence[str] | None = None,
 ) -> Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
-    yield f'.. envvar:: {param.envvar}'
+    if envvar is None:
+        envvar = param.envvar
+    yield f'.. envvar:: {envvar}'
     yield '   :noindex:'
     yield ''
     click = _get_click_module(param)
@@ -286,25 +309,30 @@ def _format_envvar(
 @_process_lines("sphinx-click-process-envars")
 def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
     """Format all envvars for a `click.Command`."""
+    backend = _get_click_module(ctx.command)
+    auto_envvar_prefix = _get_auto_envvar_prefix(ctx)
+    params: list[tuple[click.Parameter, str | Sequence[str]]] = []
+    for param in ctx.command.params:
+        envvar: str | Sequence[str] | None = param.envvar
+        if (
+            not envvar
+            and isinstance(param, backend.Option)
+            and param.allow_from_autoenv
+            and auto_envvar_prefix is not None
+            and param.name
+        ):
+            envvar = f'{auto_envvar_prefix}_{param.name.upper()}'
+        if envvar:
+            params.append((param, envvar))
 
-    auto_envvar_prefix = ctx.auto_envvar_prefix
-    if auto_envvar_prefix is not None:
-        params = []
-        for param in ctx.command.params:
-            if not param.envvar:
-                param.envvar = f"{auto_envvar_prefix}_{param.name.upper()}"
-            params.append(param)
-    else:
-        params = [x for x in ctx.command.params if x.envvar]
-
-    for param in params:
+    for param, envvar in params:
         yield '.. _{command_name}-{param_name}-{envvar}:'.format(
             command_name=ctx.command_path.replace(' ', '-'),
             param_name=param.name,
-            envvar=param.envvar,
+            envvar=envvar,
         )
         yield ''
-        yield from _format_envvar(param)
+        yield from _format_envvar(param, envvar)
         yield ''
 
 
@@ -545,7 +573,17 @@ class ClickDirective(rst.Directive):
         :returns: A list of nested docutil nodes
         """
         click = _get_click_module(command)
-        ctx = click.Context(command, info_name=name, parent=parent)
+        auto_envvar_prefix = (
+            None
+            if semantic_group
+            else command.context_settings.get('auto_envvar_prefix')
+        )
+        ctx = click.Context(
+            command,
+            info_name=name,
+            parent=parent,
+            auto_envvar_prefix=auto_envvar_prefix,
+        )
 
         if command.hidden:
             return []
