@@ -232,6 +232,19 @@ class CommandTestCase(unittest.TestCase):
             '\n'.join(output),
         )
 
+    def test_callable_default(self):
+        def get_default():
+            self.fail("Rendering help must not evaluate the default")
+
+        @click.command()
+        @click.option('--name', default=get_default, show_default=True)
+        def greet(name):
+            pass
+
+        ctx = click.Context(greet, info_name='greet')
+        output = list(ext._format_command(ctx, nested='short'))
+        self.assertIn('    :default: ``(dynamic)``', output)
+
     def test_defaults(self):
         """Validate formatting of user documented defaults."""
 

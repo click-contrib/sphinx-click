@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Options with a callable default and ``show_default=True`` now display
+    ``(dynamic)`` instead of a function representation containing a memory
+    address. Explicit default descriptions still take precedence.
