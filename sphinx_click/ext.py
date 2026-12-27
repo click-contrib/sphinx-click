@@ -136,6 +136,8 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
         extras.append(
             ':default: ``{!r}``'.format(ANSI_ESC_SEQ_RE.sub('', show_default))
         )
+    elif show_default and callable(opt.default):
+        extras.append(':default: ``(dynamic)``')
     elif show_default and opt.default is not None:
         extras.append(
             ':default: ``%s``'
