@@ -143,6 +143,37 @@ def test_basics(make_app, rootdir):
     assert section[8].astext() == 'world\n\nGreet the world.'
 
 
+def test_myst_click(make_app, rootdir, command_module):
+    # A literal fence in the command help must not end the generated content.
+    command_module.admin.help = 'Example::\n\n  ```\n\nMore text.'
+    srcdir = rootdir / 'maxdepth'
+    (srcdir / 'index.md').write_text(
+        '# Commands\n\n'
+        '```{click} maxdepth_commands:admin\n'
+        ':prog: tool\n'
+        ':nested: full\n'
+        ':commands: create\n'
+        '```\n\n'
+        'See {option}`tool create --name`.\n',
+        encoding='utf-8',
+    )
+    app = make_app(
+        'xml',
+        srcdir=srcdir,
+        confoverrides={'extensions': ['sphinx_click', 'myst_parser']},
+    )
+    app.build()
+    assert not app._warning.getvalue()
+    content = pickle.loads((app.doctreedir / 'index.doctree').read_bytes())
+    assert [node.astext() for node in content.findall(nodes.rubric)] == [
+        'Usage',
+        'Usage',
+        'Options',
+    ]
+    assert '```' in [node.astext() for node in content.findall(nodes.literal_block)]
+    assert '--name <name>' in content.astext()
+
+
 def test_commands(make_app, rootdir):
     srcdir = rootdir / 'commands'
     app = make_app('xml', srcdir=srcdir)
