@@ -57,7 +57,7 @@ def command_module(request, monkeypatch):
 
 @pytest.fixture
 def build(make_app, rootdir, command_module):
-    def build(command='cli', options=''):
+    def build(command='cli', options='', **confoverrides):
         srcdir = rootdir / 'maxdepth'
         (srcdir / 'index.rst').write_text(
             'Depth example\n=============\n\n'
@@ -65,7 +65,7 @@ def build(make_app, rootdir, command_module):
             '   :prog: tool\n' + options,
             encoding='utf-8',
         )
-        app = make_app('xml', srcdir=srcdir)
+        app = make_app('xml', srcdir=srcdir, confoverrides=confoverrides)
         app.build()
         content = pickle.loads((app.doctreedir / 'index.doctree').read_bytes())
         return app, content
@@ -552,3 +552,37 @@ def test_nested_complete_leaf(build, command_module):
     assert _command_summaries(content) == []
     assert len(list(content.findall(nodes.literal_block))) == 1
     assert 'Create documentation.' in content.astext()
+
+
+@pytest.mark.parametrize('show', [None, True, False])
+def test_show_argument_labels(build, command_module, show):
+    """Leave out the argument labels, but keep the arguments and their help."""
+    backend = ext._get_click_module(command_module.cli)
+    source = backend.Argument(['source'])
+    source.help = 'File to read.'
+    command_module.copy = backend.Command(
+        'copy',
+        params=[
+            source,
+            backend.Argument(['target']),
+            backend.Argument(['extra'], required=False, nargs=-1),
+        ],
+    )
+    confoverrides = {}
+    if show is not None:
+        confoverrides['sphinx_click_show_argument_labels'] = show
+    app, content = build('copy', **confoverrides)
+    assert not app._warning.getvalue()
+
+    descriptions = {
+        node[0].astext(): node[1].astext()
+        for node in content.findall(sphinx_nodes.desc)
+    }
+    if show is False:
+        assert descriptions == {'SOURCE': 'File to read.', 'TARGET': '', 'EXTRA': ''}
+    else:
+        assert descriptions == {
+            'SOURCE': 'Required argument\n\nFile to read.',
+            'TARGET': 'Required argument',
+            'EXTRA': 'Optional argument(s)',
+        }

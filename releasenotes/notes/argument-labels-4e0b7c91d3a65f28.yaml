@@ -1,0 +1,6 @@
+---
+features:
+  - |
+    Add the ``sphinx_click_show_argument_labels`` config value. Set it to
+    ``False`` to leave out the ``Required argument`` and ``Optional argument``
+    labels that are otherwise shown for every argument.

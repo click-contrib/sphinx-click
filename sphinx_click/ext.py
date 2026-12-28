@@ -238,15 +238,19 @@ def _format_options(ctx: click.Context) -> Generator[str, None, None]:
         yield ''
 
 
-def _format_argument(arg: click.Argument) -> Generator[str, None, None]:
+def _format_argument(
+    arg: click.Argument, show_label: bool = True
+) -> Generator[str, None, None]:
     """Format the output of a `click.Argument`."""
     yield f'.. option:: {arg.human_readable_name}'
-    yield ''
-    yield _indent(
-        '{} argument{}'.format(
-            'Required' if arg.required else 'Optional', '(s)' if arg.nargs != 1 else ''
+    if show_label:
+        yield ''
+        yield _indent(
+            '{} argument{}'.format(
+                'Required' if arg.required else 'Optional',
+                '(s)' if arg.nargs != 1 else '',
+            )
         )
-    )
     # Subclasses of click.Argument may add a `help` attribute (like typer.main.TyperArgument)
     help = getattr(arg, 'help', None)
     if help:
@@ -261,9 +265,11 @@ def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Argument` for a `click.Command`."""
     click = _get_click_module(ctx.command)
     params = [x for x in ctx.command.params if isinstance(x, click.Argument)]
+    env = ctx.meta.get('sphinx-click-env')
+    show_label = env is None or env.config.sphinx_click_show_argument_labels
 
     for param in params:
-        yield from _format_argument(param)
+        yield from _format_argument(param, show_label)
         yield ''
 
 
@@ -690,6 +696,7 @@ def setup(app: application.Sphinx) -> dict[str, Any]:
     app.add_config_value(
         'sphinx_click_mock_imports', lambda config: config.autodoc_mock_imports, 'env'
     )
+    app.add_config_value('sphinx_click_show_argument_labels', True, 'env', bool)
 
     return {
         'parallel_read_safe': True,
