@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    Options with ``show_default=True`` and no default no longer display
+    ``Sentinel.UNSET`` as their default with Click 8.5 and later.
