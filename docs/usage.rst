@@ -32,7 +32,18 @@ Once enabled, *sphinx-click* enables automatic documentation for
    ``:prog:``
      The name of your tool (or how it should appear in your documentation). For
      example, if you run your script as ``./boo --opts args`` then ``:prog:``
-     will be ``boo``. If this is not given, the module name is used.
+     will be ``boo``. The directive does not infer this name from the module.
+     For example, if the Python object is ``my_package.cli:main`` and users
+     invoke it as ``my-tool``, write:
+
+     .. code-block:: rst
+
+        .. click:: my_package.cli:main
+           :prog: my-tool
+           :nested: full
+
+     This also sets the prefix for subcommand paths. A subcommand named
+     ``status`` will appear in usage examples as ``my-tool status``.
 
    The following options are optional:
 
