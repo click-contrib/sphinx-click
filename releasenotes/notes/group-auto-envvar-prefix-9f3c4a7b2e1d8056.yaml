@@ -1,0 +1,7 @@
+---
+fixes:
+  - |
+    Resolve ``auto_envvar_prefix`` from ``context_settings`` on groups and
+    commands (including nested subcommands and overrides), matching Click's
+    option-only and ``allow_from_autoenv`` semantics without mutating
+    ``Parameter.envvar`` on caller objects.

@@ -552,3 +552,162 @@ def test_nested_complete_leaf(build, command_module):
     assert _command_summaries(content) == []
     assert len(list(content.findall(nodes.literal_block))) == 1
     assert 'Create documentation.' in content.astext()
+
+
+def test_nested_auto_envvar_prefix(make_app, rootdir, monkeypatch):
+    """Propagate ``auto_envvar_prefix`` from ``context_settings`` in Sphinx builds."""
+    import click
+
+    module = ModuleType('envvar_commands')
+
+    @click.group(context_settings={'auto_envvar_prefix': 'my-app'})
+    @click.option('--global-opt', help='Global option.')
+    @click.option('--explicit-global', envvar='GLOBAL_ENV', help='Explicit envvar.')
+    @click.option('--no-auto', allow_from_autoenv=False, help='Opt out.')
+    def cli(global_opt, explicit_global, no_auto):
+        """Root group."""
+
+    @cli.group('sub-grp')
+    @click.option('--grp-opt', help='Subgroup option.')
+    def sub_grp(grp_opt):
+        """Subgroup."""
+
+    @sub_grp.command('run-job')
+    @click.option('--job-opt', help='Job option.')
+    @click.option('--explicit-job', envvar='JOB_ENV', help='Explicit job envvar.')
+    @click.option('--no-auto-job', allow_from_autoenv=False, help='Job opt out.')
+    @click.argument('target')
+    def run_job(job_opt, explicit_job, no_auto_job, target):
+        """Run a job."""
+
+    @cli.group('override-grp', context_settings={'auto_envvar_prefix': 'alt-pfx'})
+    @click.option('--alt-opt', help='Override option.')
+    def override_grp(alt_opt):
+        """Override group."""
+
+    @override_grp.command('leaf')
+    @click.option('--leaf-opt', help='Leaf option.')
+    def leaf(leaf_opt):
+        """Leaf command."""
+
+    @click.command()
+    @click.option('--shared-opt', help='Shared option.')
+    def shared(shared_opt):
+        """Shared command."""
+
+    cli.add_command(shared, name='alias-a')
+    cli.add_command(shared, name='alias-b')
+
+    @click.group(context_settings={'auto_envvar_prefix': 'src-pfx'})
+    def src():
+        """Source group."""
+
+    @src.command('hello')
+    @click.option('--who', help='Who to greet.')
+    def hello(who):
+        """Say hello."""
+
+    coll = click.CommandCollection(
+        name='coll', sources=[src], context_settings={'auto_envvar_prefix': 'coll-pfx'}
+    )
+    plain_coll = click.CommandCollection(name='plain-coll', sources=[src])
+
+    module.cli = cli
+    module.coll = coll
+    module.plain_coll = plain_coll
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+    srcdir = rootdir / 'maxdepth'
+    (srcdir / 'index.rst').write_text(
+        'Envvar example\n==============\n\n'
+        '.. click:: envvar_commands:cli\n'
+        '   :prog: tool\n'
+        '   :nested: full\n\n'
+        '.. click:: envvar_commands:coll\n'
+        '   :prog: coll\n'
+        '   :nested: full\n\n'
+        '.. click:: envvar_commands:plain_coll\n'
+        '   :prog: plain-coll\n'
+        '   :nested: full\n',
+        encoding='utf-8',
+    )
+
+    app = make_app('xml', srcdir=srcdir, warningiserror=True)
+    for _ in range(2):
+        app.build(force_all=True)
+        assert not app._warning.getvalue()
+        content = pickle.loads((app.doctreedir / 'index.doctree').read_bytes())
+        text = content.astext()
+
+        for expected in (
+            'MY_APP_GLOBAL_OPT',
+            'GLOBAL_ENV',
+            'MY_APP_SUB_GRP_GRP_OPT',
+            'MY_APP_SUB_GRP_RUN_JOB_JOB_OPT',
+            'JOB_ENV',
+            'ALT_PFX_ALT_OPT',
+            'ALT_PFX_LEAF_LEAF_OPT',
+            'MY_APP_ALIAS_A_SHARED_OPT',
+            'MY_APP_ALIAS_B_SHARED_OPT',
+            'COLL_PFX_HELLO_WHO',
+        ):
+            assert expected in text
+
+        for unexpected in (
+            'MY_APP_NO_AUTO',
+            'MY_APP_EXPLICIT_GLOBAL',
+            'MY_APP_SUB_GRP_RUN_JOB_NO_AUTO_JOB',
+            'MY_APP_SUB_GRP_RUN_JOB_TARGET',
+            'MY_APP_OVERRIDE_GRP_ALT_OPT',
+            'SRC_PFX_HELLO_WHO',
+        ):
+            assert unexpected not in text
+
+        # Caller Parameter objects remain unmutated after repeated builds.
+        assert cli.params[0].envvar is None
+        assert sub_grp.params[0].envvar is None
+        assert run_job.params[0].envvar is None
+        assert shared.params[0].envvar is None
+        assert hello.params[0].envvar is None
+
+
+def test_nested_auto_envvar_prefix_hide_header(make_app, rootdir, monkeypatch):
+    """``:hide-header:`` still propagates the root group's ``auto_envvar_prefix``."""
+    import click
+
+    module = ModuleType('envvar_hide_header_commands')
+
+    @click.group(context_settings={'auto_envvar_prefix': 'my-app'})
+    @click.option('--global-opt', help='Global option.')
+    def cli(global_opt):
+        """Root group."""
+
+    @cli.group('sub-grp')
+    @click.option('--grp-opt', help='Subgroup option.')
+    def sub_grp(grp_opt):
+        """Subgroup."""
+
+    @sub_grp.command('run-job')
+    @click.option('--job-opt', help='Job option.')
+    def run_job(job_opt):
+        """Run a job."""
+
+    module.cli = cli
+    monkeypatch.setitem(sys.modules, module.__name__, module)
+
+    srcdir = rootdir / 'maxdepth'
+    (srcdir / 'index.rst').write_text(
+        'Hidden header envvars\n=====================\n\n'
+        '.. click:: envvar_hide_header_commands:cli\n'
+        '   :prog: tool\n'
+        '   :nested: full\n'
+        '   :hide-header:\n',
+        encoding='utf-8',
+    )
+    app = make_app('xml', srcdir=srcdir, warningiserror=True)
+    app.build()
+    assert not app._warning.getvalue()
+    text = pickle.loads((app.doctreedir / 'index.doctree').read_bytes()).astext()
+    assert 'MY_APP_GLOBAL_OPT' not in text
+    assert 'MY_APP_SUB_GRP_GRP_OPT' in text
+    assert 'MY_APP_SUB_GRP_RUN_JOB_JOB_OPT' in text
