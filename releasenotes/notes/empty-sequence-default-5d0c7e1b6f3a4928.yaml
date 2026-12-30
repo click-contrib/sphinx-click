@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Omit the default of an option if it is an empty list or tuple, for example
+    ``multiple=True, default=()``, as Click does. Previously, this resulted in an
+    ``Unexpected section title or transition`` error from docutils.
