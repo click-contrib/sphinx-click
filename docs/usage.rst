@@ -152,6 +152,15 @@ argument``. Set the ``sphinx_click_show_argument_labels`` config value to
 ``False`` to leave these labels out. The arguments themselves, any help text
 they have and the usage line are not affected.
 
+Help option
+-----------
+
+By default, Click's built-in ``--help`` option is omitted from the generated
+options list. Set the ``sphinx_click_show_help_option`` config value to
+``True`` to include each command's help option as returned by
+``Command.get_help_option``, respecting ``add_help_option=False`` and custom
+``help_option_names``.
+
 .. _events:
 
 Events

@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Add the ``sphinx_click_show_help_option`` config value (``False`` by
+    default). Set it to ``True`` to include Click's built-in ``--help`` option
+    (respecting ``add_help_option=False`` and custom ``help_option_names``) in
+    the generated options list.
