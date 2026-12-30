@@ -116,3 +116,51 @@ def test_mixed_build(make_app, rootdir, monkeypatch, nested, collection):
         assert text.count('red | blue') == 2
         assert text.count('COLOR') >= 2
         assert text.count('NAME') >= 2
+
+
+@pytest.mark.parametrize('fail', [False, True])
+def test_lazy_discovery_activates_context_and_cleans_up(backend, fail):
+    events = []
+
+    @backend.command()
+    def hello():
+        raise AssertionError('Documentation must not execute callbacks')
+
+    class LazyGroup(backend.Group):
+        def list_commands(self, ctx):
+            assert backend.get_current_context() is ctx
+            ctx.call_on_close(lambda: events.append('closed'))
+            return ['hello']
+
+        def get_command(self, ctx, name):
+            assert backend.get_current_context() is ctx
+            if fail:
+                raise RuntimeError('discovery failed')
+            return hello
+
+    ctx = backend.Context(LazyGroup('cli'))
+    if fail:
+        with pytest.raises(RuntimeError, match='discovery failed'):
+            ext._get_lazyload_commands(ctx)
+    else:
+        assert ext._get_lazyload_commands(ctx) == {'hello': hello}
+    assert backend.get_current_context(silent=True) is None
+    assert events == ['closed']
+
+
+def test_asyncclick_discovery_awaits_cleanup():
+    backend = pytest.importorskip('asyncclick')
+    events = []
+
+    async def cleanup():
+        events.append('closed')
+
+    class LazyGroup(backend.Group):
+        def list_commands(self, ctx):
+            ctx.call_on_close(cleanup)
+            return []
+
+    ctx = backend.Context(LazyGroup('cli'))
+    assert ext._get_lazyload_commands(ctx) == {}
+    assert events == ['closed']
+    assert backend.get_current_context(silent=True) is None
