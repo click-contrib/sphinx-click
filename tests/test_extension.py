@@ -617,3 +617,73 @@ def test_show_argument_labels(build, command_module, show):
             'TARGET': 'Required argument',
             'EXTRA': 'Optional argument(s)',
         }
+
+
+@pytest.mark.parametrize('show', [None, False, True])
+def test_show_help_option(build, command_module, show):
+    """Include Click's built-in --help option only when configured."""
+    backend = ext._get_click_module(command_module.cli)
+    command_module.wait = backend.Command(
+        'wait',
+        params=[
+            backend.Option(['--secs'], type=int, help='Number of seconds to wait.'),
+        ],
+    )
+    confoverrides = {}
+    if show is not None:
+        confoverrides['sphinx_click_show_help_option'] = show
+    app, content = build('wait', **confoverrides)
+    assert not app._warning.getvalue()
+
+    descriptions = {
+        node[0].astext(): node[1].astext()
+        for node in content.findall(sphinx_nodes.desc)
+    }
+    if show is True:
+        assert descriptions == {
+            '--secs <secs>': 'Number of seconds to wait.',
+            '--help': 'Show this message and exit.',
+        }
+    else:
+        assert descriptions == {
+            '--secs <secs>': 'Number of seconds to wait.',
+        }
+
+
+def test_show_help_option_custom_names(build, command_module):
+    """Respect custom help_option_names on a group and its subcommands."""
+    backend = ext._get_click_module(command_module.cli)
+    custom_group = backend.Group(
+        'custom-help',
+        context_settings={'help_option_names': ['-h', '--help']},
+    )
+    custom_group.add_command(backend.Command('sub'))
+    command_module.custom_help = custom_group
+
+    app, content = build(
+        'custom_help',
+        options='   :nested: full\n',
+        sphinx_click_show_help_option=True,
+    )
+    assert not app._warning.getvalue()
+    descs = [
+        (node[0].astext(), node[1].astext())
+        for node in content.findall(sphinx_nodes.desc)
+    ]
+    assert descs == [
+        ('-h, --help', 'Show this message and exit.'),
+        ('-h, --help', 'Show this message and exit.'),
+    ]
+
+
+def test_show_help_option_disabled_on_command(build, command_module):
+    """Do not emit a help option when add_help_option=False."""
+    backend = ext._get_click_module(command_module.cli)
+    command_module.no_help = backend.Command(
+        'no-help',
+        add_help_option=False,
+    )
+
+    app, content = build('no_help', sphinx_click_show_help_option=True)
+    assert not app._warning.getvalue()
+    assert list(content.findall(sphinx_nodes.desc)) == []

@@ -245,10 +245,13 @@ def _format_option(
 def _format_options(ctx: click.Context) -> Generator[str, None, None]:
     """Format all `click.Option` for a `click.Command`."""
     click = _get_click_module(ctx.command)
+    env = ctx.meta.get('sphinx-click-env')
+    show_help = env is not None and env.config.sphinx_click_show_help_option
+    source_params = ctx.command.get_params(ctx) if show_help else ctx.command.params
     # the hidden attribute is part of click 7.x only hence use of getattr
     params = [
         param
-        for param in ctx.command.params
+        for param in source_params
         if isinstance(param, click.core.Option) and not getattr(param, 'hidden', False)
     ]
 
@@ -585,7 +588,12 @@ class ClickDirective(rst.Directive):
         :returns: A list of nested docutil nodes
         """
         click = _get_click_module(command)
-        ctx = click.Context(command, info_name=name, parent=parent)
+        ctx = click.Context(
+            command,
+            info_name=name,
+            parent=parent,
+            help_option_names=command.context_settings.get('help_option_names'),
+        )
 
         if command.hidden:
             return []
@@ -740,6 +748,7 @@ def setup(app: application.Sphinx) -> dict[str, Any]:
         'sphinx_click_mock_imports', lambda config: config.autodoc_mock_imports, 'env'
     )
     app.add_config_value('sphinx_click_show_argument_labels', True, 'env', bool)
+    app.add_config_value('sphinx_click_show_help_option', False, 'env', bool)
 
     return {
         'parallel_read_safe': True,
