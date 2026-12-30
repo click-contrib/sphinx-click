@@ -294,6 +294,8 @@ def _format_arguments(ctx: click.Context) -> Generator[str, None, None]:
 
 def _format_envvar(
     param: click.Parameter,
+    *,
+    hide_arguments: bool = False,
 ) -> Generator[str, None, None]:
     """Format the envvars of a `click.Option` or `click.Argument`."""
     yield f'.. envvar:: {param.envvar}'
@@ -302,6 +304,9 @@ def _format_envvar(
     click = _get_click_module(param)
     if isinstance(param, click.Argument):
         param_ref = param.human_readable_name
+        if hide_arguments:
+            yield _indent(f'Provide a default for ``{param_ref}``')
+            return
     else:
         # if a user has defined an opt with multiple "aliases", always use the
         # first. For example, if '--foo' or '-f' are possible, use '--foo'.
@@ -314,6 +319,7 @@ def _format_envvar(
 def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
     """Format all envvars for a `click.Command`."""
 
+    hide_arguments = ctx.meta.get('sphinx-click-hide-arguments', False)
     auto_envvar_prefix = ctx.auto_envvar_prefix
     if auto_envvar_prefix is not None:
         params = []
@@ -331,7 +337,7 @@ def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
             envvar=param.envvar,
         )
         yield ''
-        yield from _format_envvar(param)
+        yield from _format_envvar(param, hide_arguments=hide_arguments)
         yield ''
 
 
@@ -445,13 +451,13 @@ def _format_command(
 
     # arguments
 
-    lines = list(_format_arguments(ctx))
-    if lines:
-        yield '.. rubric:: Arguments'
-        yield ''
+    if not ctx.meta.get('sphinx-click-hide-arguments', False):
+        lines = list(_format_arguments(ctx))
+        if lines:
+            yield '.. rubric:: Arguments'
+            yield ''
 
-    for line in lines:
-        yield line
+        yield from lines
 
     # environment variables
 
@@ -516,6 +522,7 @@ class ClickDirective(rst.Directive):
         'commands': directives.unchanged,
         'show-nested': directives.flag,
         'hide-header': directives.flag,
+        'hide-arguments': directives.flag,
     }
 
     def _load_module(self, module_path: str) -> click.Command | click.Group:
@@ -608,6 +615,12 @@ class ClickDirective(rst.Directive):
         result = statemachine.StringList()
 
         ctx.meta["sphinx-click-env"] = self.env
+        if parent is None:
+            # Child contexts share this directive's metadata.
+            ctx.meta['sphinx-click-hide-arguments'] = (
+                'hide-arguments' in self.options
+                or not self.env.config.sphinx_click_show_arguments
+            )
         lines: Iterable[str]
         if hide_header:
             lines = ()
@@ -740,6 +753,7 @@ def setup(app: application.Sphinx) -> dict[str, Any]:
         'sphinx_click_mock_imports', lambda config: config.autodoc_mock_imports, 'env'
     )
     app.add_config_value('sphinx_click_show_argument_labels', True, 'env', bool)
+    app.add_config_value('sphinx_click_show_arguments', True, 'env', bool)
 
     return {
         'parallel_read_safe': True,

@@ -91,6 +91,10 @@ Once enabled, *sphinx-click* enables automatic documentation for
      This is useful beneath a handwritten heading. It does not change command
      paths or depth counting for ``:maxdepth:``.
 
+   ``:hide-arguments:``
+     Omit the Arguments section for this command and all subcommands documented
+     by this directive. Arguments still appear in the usage line.
+
    ``:commands:``
      Document only listed commands.
 
@@ -144,6 +148,16 @@ Otherwise the value of ``autodoc_mock_imports`` is used, following the behavior
 of ``sphinx.ext.autosummary``. The value of this config option should be a list
 of module names; see `sphinx.ext.autodoc`_ for more information.
 
+Arguments
+---------
+
+The Arguments section is shown by default. Set the
+``sphinx_click_show_arguments`` config value to ``False`` to omit it
+throughout the documentation, or use ``:hide-arguments:`` on individual
+directives. Arguments still appear in the usage line. When the section is
+hidden, ``:option:`` links to an argument do not resolve, so the environment
+variable descriptions show argument names as plain literals.
+
 Argument labels
 ---------------
 
@@ -169,6 +183,9 @@ Events
    :param app: the Sphinx application object
    :param ctx: the ``click.Context`` object used to generate the description
    :param lines: the lines of the documentation, see below
+
+The ``sphinx-click-process-arguments`` event is emitted only when argument
+documentation is enabled for the command.
 
 Events are emitted when sphinx-click has read and processed part of a
 command's documentation. *lines* is a list of strings -- the lines of the

@@ -57,12 +57,12 @@ def command_module(request, monkeypatch):
 
 @pytest.fixture
 def build(make_app, rootdir, command_module):
-    def build(command='cli', options='', **confoverrides):
+    def build(command='cli', options='', *, extra_rst='', **confoverrides):
         srcdir = rootdir / 'maxdepth'
         (srcdir / 'index.rst').write_text(
             'Depth example\n=============\n\n'
             f'.. click:: maxdepth_commands:{command}\n'
-            '   :prog: tool\n' + options,
+            '   :prog: tool\n' + options + extra_rst,
             encoding='utf-8',
         )
         app = make_app('xml', srcdir=srcdir, confoverrides=confoverrides)
@@ -617,6 +617,68 @@ def test_show_argument_labels(build, command_module, show):
             'TARGET': 'Required argument',
             'EXTRA': 'Optional argument(s)',
         }
+
+
+@pytest.mark.parametrize(
+    'show, options, argument_sections',
+    [
+        (None, '', 1),
+        (False, '   :nested: full\n', 0),
+        (True, '   :hide-arguments:\n', 0),
+        (None, '   :hide-arguments:\n   :nested: full\n', 0),
+    ],
+)
+def test_show_arguments(build, command_module, show, options, argument_sections):
+    backend = ext._get_click_module(command_module.cli)
+    command_module.cli.params.append(backend.Argument(['source']))
+    command_module.admin.params.append(backend.Argument(['target']))
+    confoverrides = {}
+    if show is not None:
+        confoverrides['sphinx_click_show_arguments'] = show
+    app, content = build(options=options, **confoverrides)
+    assert not app._warning.getvalue()
+    rubrics = [node.astext() for node in content.findall(nodes.rubric)]
+    assert rubrics.count('Arguments') == argument_sections
+    usages = [node.astext() for node in content.findall(nodes.literal_block)]
+    assert 'SOURCE' in usages[0]
+    if ':nested: full' in options:
+        assert 'TARGET' in usages[1]
+
+
+def test_hide_arguments_is_directive_local(build, command_module):
+    backend = ext._get_click_module(command_module.cli)
+    command_module.cli.params.append(backend.Argument(['source']))
+    app, content = build(
+        options='   :hide-arguments:\n',
+        extra_rst='\n.. click:: maxdepth_commands:cli\n   :prog: other\n',
+    )
+    assert not app._warning.getvalue()
+    hidden, shown = content[0][1:]
+    assert 'Arguments' not in hidden.astext()
+    assert 'Arguments' in shown.astext()
+
+
+@pytest.mark.parametrize('hide', [False, True])
+def test_argument_envvar_reference(build, command_module, hide):
+    backend = ext._get_click_module(command_module.cli)
+    command_module.copy = backend.Command(
+        'copy',
+        params=[
+            backend.Argument(['source'], envvar='COPY_SOURCE'),
+            backend.Option(['--force'], envvar='COPY_FORCE', is_flag=True),
+        ],
+    )
+    confoverrides = {'sphinx_click_show_arguments': False} if hide else {}
+    app, content = build('copy', nitpicky=True, **confoverrides)
+    assert not app._warning.getvalue()
+    assert 'Environment variables' in content.astext()
+    assert 'Provide a default for SOURCE' in content.astext()
+    references = [
+        node['reftarget'] for node in content.findall(sphinx_nodes.pending_xref)
+    ]
+    assert references == (['--force'] if hide else ['SOURCE', '--force'])
+    if hide:
+        assert any(node.astext() == 'SOURCE' for node in content.findall(nodes.literal))
 
 
 @pytest.mark.parametrize(

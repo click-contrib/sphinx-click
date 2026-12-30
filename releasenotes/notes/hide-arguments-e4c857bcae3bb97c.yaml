@@ -1,0 +1,7 @@
+---
+features:
+  - |
+    Set ``sphinx_click_show_arguments`` to ``False`` to omit the Arguments
+    section throughout the documentation, or use ``:hide-arguments:`` to omit
+    it for one directive and its subcommands. Arguments still appear in the
+    usage line.
