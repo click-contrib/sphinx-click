@@ -69,6 +69,11 @@ class CommandTestCase(unittest.TestCase):
             is_flag=True,
             help='A boolean flag',
         )
+        @click.option(
+            '--multi',
+            envvar=['FIRST', 'SECOND'],
+            help='An option with multiple environment variables',
+        )
         @click.argument('ARG', envvar='ARG')
         def foobar(bar):
             """A sample command."""
@@ -114,6 +119,10 @@ class CommandTestCase(unittest.TestCase):
 
             A boolean flag
 
+        .. option:: --multi <multi>
+
+            An option with multiple environment variables
+
         .. rubric:: Arguments
 
         .. option:: ARG
@@ -128,6 +137,20 @@ class CommandTestCase(unittest.TestCase):
            :noindex:
 
             Provide a default for :option:`--param`
+
+        .. _foobar-multi-FIRST:
+
+        .. envvar:: FIRST
+           :noindex:
+
+            Provide a default for :option:`--multi`
+
+        .. _foobar-multi-SECOND:
+
+        .. envvar:: SECOND
+           :noindex:
+
+            Provide a default for :option:`--multi`
 
         .. _foobar-arg-ARG:
 
@@ -1199,17 +1222,3 @@ class AutoEnvvarPrefixTestCase(unittest.TestCase):
             ).lstrip(),
             '\n'.join(output),
         )
-
-    def test_multiple_envvars(self):
-        """Validate an option with a list of environment variables."""
-
-        @click.command()
-        @click.option('--param', envvar=['FIRST', 'SECOND'])
-        def cli(param):
-            """A CLI with two envvars."""
-
-        ctx = click.Context(cli, info_name='cli')
-        output = list(ext._format_envvars(ctx))
-
-        self.assertIn('.. envvar:: FIRST', output)
-        self.assertIn('.. envvar:: SECOND', output)
