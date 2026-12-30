@@ -679,3 +679,38 @@ def test_argument_envvar_reference(build, command_module, hide):
     assert references == (['--force'] if hide else ['SOURCE', '--force'])
     if hide:
         assert any(node.astext() == 'SOURCE' for node in content.findall(nodes.literal))
+
+
+@pytest.mark.parametrize(
+    'name', ['description', 'usage', 'options', 'arguments', 'envvars', 'epilog']
+)
+def test_process_events(make_app, rootdir, command_module, name):
+    """Emit each documented event and use the lines its handler adds."""
+    backend = ext._get_click_module(command_module.cli)
+    command_module.copy = backend.Command(
+        'copy',
+        help='Copy documentation.',
+        epilog='Copy epilog.',
+        params=[
+            backend.Argument(['source']),
+            backend.Option(['--mode'], envvar='COPY_MODE'),
+        ],
+    )
+    srcdir = rootdir / 'maxdepth'
+    (srcdir / 'index.rst').write_text(
+        'Event example\n=============\n\n'
+        '.. click:: maxdepth_commands:copy\n'
+        '   :prog: copy\n',
+        encoding='utf-8',
+    )
+
+    def process_lines(app, ctx, lines):
+        assert ctx.command is command_module.copy
+        lines.extend(['', f'Added to {name}.', ''])
+
+    app = make_app('xml', srcdir=srcdir)
+    app.connect(f'sphinx-click-process-{name}', process_lines)
+    app.build()
+    assert not app._warning.getvalue()
+    content = pickle.loads((app.doctreedir / 'index.doctree').read_bytes())
+    assert content.astext().count(f'Added to {name}.') == 1

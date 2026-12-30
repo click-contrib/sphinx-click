@@ -315,7 +315,7 @@ def _format_envvar(
     yield _indent(f'Provide a default for :option:`{param_ref}`')
 
 
-@_process_lines("sphinx-click-process-envars")
+@_process_lines("sphinx-click-process-envvars")
 def _format_envvars(ctx: click.Context) -> Generator[str, None, None]:
     """Format all envvars for a `click.Command`."""
 

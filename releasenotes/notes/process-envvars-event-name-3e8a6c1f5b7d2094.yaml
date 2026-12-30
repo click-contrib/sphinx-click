@@ -1,0 +1,6 @@
+---
+fixes:
+  - |
+    Emit the documented ``sphinx-click-process-envvars`` event. Previously, a
+    handler connected to this event was never called because the event was
+    emitted under a misspelled name.
