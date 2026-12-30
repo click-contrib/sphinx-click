@@ -131,6 +131,14 @@ Otherwise the value of ``autodoc_mock_imports`` is used, following the behavior
 of ``sphinx.ext.autosummary``. The value of this config option should be a list
 of module names; see `sphinx.ext.autodoc`_ for more information.
 
+Argument labels
+---------------
+
+By default, every argument is described as ``Required argument`` or ``Optional
+argument``. Set the ``sphinx_click_show_argument_labels`` config value to
+``False`` to leave these labels out. The arguments themselves, any help text
+they have and the usage line are not affected.
+
 .. _events:
 
 Events
