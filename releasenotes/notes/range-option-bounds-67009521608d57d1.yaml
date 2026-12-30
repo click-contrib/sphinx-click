@@ -1,0 +1,5 @@
+---
+fixes:
+  - |
+    Show the bounds of ``click.IntRange`` and ``click.FloatRange`` options,
+    including open and one-sided ranges, for both Click and AsyncClick.
