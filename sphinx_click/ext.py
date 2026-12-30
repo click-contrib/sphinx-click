@@ -629,6 +629,17 @@ class ClickDirective(rst.Directive):
             LOG.debug(line)
             result.append(line, source_name)
 
+        # MyST parses nested content as Markdown. Use its eval-rst fence for
+        # the generated reStructuredText, leaving real RST states alone.
+        myst = sys.modules.get('myst_parser.mocking')
+        if myst is not None and isinstance(self.state, myst.MockState) and result:
+            fence = '```'
+            while any(line.lstrip().startswith(fence) for line in result):
+                fence += '`'
+            result = statemachine.StringList(
+                [f'{fence}{{eval-rst}}', *result, fence], source=source_name
+            )
+
         sphinx_nodes.nested_parse_with_titles(self.state, result, section)
 
         # Subcommands

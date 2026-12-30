@@ -22,6 +22,19 @@ Once enabled, *sphinx-click* enables automatic documentation for
           :prog: hello-world
           :nested: full
 
+   You can also use a fenced ``click`` directive in Markdown files when
+   the ``myst_parser`` extension is enabled in ``conf.py``.
+
+   .. code-block:: markdown
+
+       ```{click} module:parser
+       :prog: hello-world
+       :nested: full
+       ```
+
+   The generated documentation, including Click help text, is still parsed
+   as reStructuredText.
+
    The directive takes the import name of a *click* object as its sole
    argument. This should be a subclass of |click.core.BaseCommand|_, such as
    ``click.Command``, ``click.Group``, ``click.MultiCommand`` (deprecated),

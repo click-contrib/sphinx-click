@@ -38,6 +38,7 @@ docs = [
     "reno",
 ]
 test = [
+    "myst-parser",
     "pytest",
     "pytest-cov",
 ]

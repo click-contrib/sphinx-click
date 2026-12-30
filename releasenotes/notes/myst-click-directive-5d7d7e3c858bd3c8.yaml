@@ -1,0 +1,6 @@
+---
+features:
+  - |
+    Use a fenced ``{click}`` directive directly in MyST Markdown documents.
+    Usage blocks, options and cross-references now render without an
+    enclosing ``{eval-rst}`` directive.
