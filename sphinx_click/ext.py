@@ -37,6 +37,11 @@ NestedT = Literal['complete', 'full', 'short', 'none'] | None
 
 ANSI_ESC_SEQ_RE = re.compile(r'\x1B\[\d+(;\d+){0,2}m', flags=re.MULTILINE)
 
+# click.core.UNSET exists from Click 8.3. The getattr fallback can be dropped
+# once the minimum supported Click is 8.3; the 'is not UNSET' check in
+# _get_help_record stays while Click 8.5 and later are supported.
+UNSET = getattr(click.core, 'UNSET', None)
+
 CLICK_VERSION = tuple(
     int(x) for x in importlib.metadata.version('click').split('.')[0:2]
 )
@@ -139,7 +144,7 @@ def _get_help_record(ctx: click.Context, opt: click.core.Option) -> tuple[str, s
         )
     elif show_default and callable(opt.default):
         extras.append(':default: ``(dynamic)``')
-    elif show_default and opt.default is not None:
+    elif show_default and opt.default is not None and opt.default is not UNSET:
         default = (
             ', '.join(repr(d) for d in opt.default)
             if isinstance(opt.default, (list, tuple))

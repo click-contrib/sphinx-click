@@ -245,6 +245,17 @@ class CommandTestCase(unittest.TestCase):
         output = list(ext._format_command(ctx, nested='short'))
         self.assertIn('    :default: ``(dynamic)``', output)
 
+    def test_unset_default_is_not_shown(self):
+        @click.command()
+        @click.option('--name', show_default=True)
+        @click.option('--tag', multiple=True, show_default=True)
+        def greet(name, tag):
+            pass
+
+        ctx = click.Context(greet, info_name='greet')
+        output = list(ext._format_command(ctx, nested='short'))
+        self.assertFalse([line for line in output if ':default:' in line])
+
     def test_defaults(self):
         """Validate formatting of user documented defaults."""
 
